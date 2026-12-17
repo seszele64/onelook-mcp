@@ -1,0 +1,33 @@
+{
+  "name": "onelook-mcp",
+  "version": "0.1.0",
+  "description": "MCP server for OneLook: dictionary lookups, wildcard searches, reverse dictionary, and rhymes.",
+  "type": "module",
+  "bin": {
+    "onelook-mcp": "dist/index.js"
+  },
+  "main": "dist/index.js",
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "scripts": {
+    "build": "tsc",
+    "start": "node dist/index.js",
+    "dev": "tsx src/index.ts",
+    "test": "tsx --test test/*.test.ts",
+    "prepare": "npm run build"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.3",
+    "zod": "^4.1.0"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "tsx": "^4.23.16",
+    "typescript": "^5.9.0"
+  }
+}
