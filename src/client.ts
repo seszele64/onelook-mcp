@@ -10,13 +10,23 @@ export interface OneLookEntry {
 }
 
 export interface WordSearchParams {
-  /** Spelling pattern: exact word, or wildcards `*` (any letters) and `?`/`_` (one letter). */
+  /**
+   * Spelling pattern: exact word, or OneLook pattern operators
+   * `*` (any letters), `?`/`_` (one letter), `#` (consonant), `@` (vowel),
+   * `,` (OR), `//…//` (anagram), `-letters` (exclude), `+letters` (restrict).
+   */
   sp?: string;
   /** "Means like": words related to this meaning/description. */
   ml?: string;
-  /** Sound-alike constraint, e.g. `rhy:<word>`. */
+  /** Sound-alike constraint, e.g. `rhy:<word>`, `stress:10`, `pp:???`, `vowels:ball`, or plain text. */
   sl?: string;
-  /** Approximate (perfect) rhymes; used together with `sl`. */
+  /** Part-of-speech preference/filter: `adj`, `n`, `v`, `adv`. */
+  pos?: string;
+  /** Perfect rhymes for this word (Datamuse-compatible relation). */
+  rel_rhy?: string;
+  /** Near rhymes for this word. */
+  rel_nry?: string;
+  /** Approximate rhymes; legacy alternative to `rel_rhy`, used together with `sl`. */
   arhy?: "1";
   /** Metadata flags: `d` defs, `s` syllables, `r` pronunciation, `p` parts of speech, `f` frequency. */
   md?: string;
@@ -24,6 +34,8 @@ export interface WordSearchParams {
   max?: number;
   /** Query expansion (`ml` to include the query echo in reverse lookups). */
   qe?: string;
+  /** Tracking/feature key, e.g. `olt_spellcheck` for spelling suggestions. */
+  k?: string;
 }
 
 export class OneLookError extends Error {
@@ -70,10 +82,14 @@ export class OneLookClient {
     if (params.sp) query.set("sp", params.sp);
     if (params.ml) query.set("ml", params.ml);
     if (params.sl) query.set("sl", params.sl);
+    if (params.pos) query.set("pos", params.pos);
+    if (params.rel_rhy) query.set("rel_rhy", params.rel_rhy);
+    if (params.rel_nry) query.set("rel_nry", params.rel_nry);
     if (params.arhy) query.set("arhy", params.arhy);
     if (params.md) query.set("md", params.md);
     if (params.max !== undefined) query.set("max", String(params.max));
     if (params.qe) query.set("qe", params.qe);
+    if (params.k) query.set("k", params.k);
 
     const url = `${this.baseUrl}/words?${query.toString()}`;
     const cached = this.cache.get(url);
@@ -85,13 +101,38 @@ export class OneLookClient {
     if (!Array.isArray(body)) {
       throw new OneLookError("OneLook API returned an unexpected response shape.");
     }
-    const entries: OneLookEntry[] = body.filter(
-      (item): item is OneLookEntry =>
-        typeof item === "object" && item !== null && typeof item.word === "string",
-    );
+    const entries: OneLookEntry[] = body
+      .filter(
+        (item): item is OneLookEntry =>
+          typeof item === "object" && item !== null && typeof item.word === "string",
+      )
+      // `qe=...` responses begin with an echo of the query tagged "query"; callers never want it.
+      .filter((entry) => !(entry.tags?.includes("query") ?? false));
 
     this.store(url, entries);
     return entries;
+  }
+
+  /**
+   * Ask OneLook for spelling suggestions for a word. Returns suggested words
+   * (excluding the input itself) ranked by the API.
+   */
+  async spellcheck(word: string, max = 3, signal?: AbortSignal): Promise<string[]> {
+    const entries = await this.words(
+      { sp: word, k: "olt_spellcheck", max },
+      signal,
+    );
+    const needle = word.trim().toLowerCase();
+    const seen = new Set<string>();
+    const suggestions: string[] = [];
+    for (const entry of entries) {
+      const candidate = entry.word.trim();
+      const key = candidate.toLowerCase();
+      if (!candidate || key === needle || seen.has(key)) continue;
+      seen.add(key);
+      suggestions.push(candidate);
+    }
+    return suggestions;
   }
 
   private store(url: string, entries: OneLookEntry[]): void {

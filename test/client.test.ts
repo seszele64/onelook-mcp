@@ -73,6 +73,54 @@ describe("OneLookClient", () => {
     assert.deepEqual(result.map((e) => e.word), ["ok"]);
   });
 
+  it("filters query-echo entries tagged query", async () => {
+    const { fetchImpl } = mockFetch(() =>
+      jsonResponse([
+        { word: "happy", score: 2147483647, tags: ["query"] },
+        { word: "glad", tags: ["adj"] },
+      ]),
+    );
+    const client = new OneLookClient({ fetchImpl });
+    const result = await client.words({ ml: "happy", qe: "ml" });
+    assert.deepEqual(result.map((e) => e.word), ["glad"]);
+  });
+
+  it("sends part-of-speech and relation parameters", async () => {
+    const { fetchImpl, calls } = mockFetch(() => jsonResponse([]));
+    const client = new OneLookClient({ fetchImpl });
+
+    await client.words({ sp: "happy", pos: "adj", md: "dsrp", max: 3 });
+    await client.words({ rel_rhy: "cat", md: "ds", max: 5 });
+    await client.words({ rel_nry: "happy", md: "ds", max: 5 });
+
+    const [posUrl, rhyUrl, nryUrl] = calls.map((url) => new URL(url));
+    assert.equal(posUrl.searchParams.get("pos"), "adj");
+    assert.equal(posUrl.searchParams.get("sp"), "happy");
+    assert.equal(rhyUrl.searchParams.get("rel_rhy"), "cat");
+    assert.equal(rhyUrl.searchParams.has("pos"), false);
+    assert.equal(nryUrl.searchParams.get("rel_nry"), "happy");
+  });
+
+  it("requests spelling suggestions and excludes the input itself", async () => {
+    const { fetchImpl, calls } = mockFetch(() =>
+      jsonResponse([
+        { word: "happpy" },
+        { word: "happy" },
+        { word: "Happy" },
+        { word: "hippy" },
+      ]),
+    );
+    const client = new OneLookClient({ fetchImpl });
+
+    const suggestions = await client.spellcheck("happpy", 3);
+
+    assert.deepEqual(suggestions, ["happy", "hippy"]);
+    const url = new URL(calls[0]);
+    assert.equal(url.searchParams.get("k"), "olt_spellcheck");
+    assert.equal(url.searchParams.get("sp"), "happpy");
+    assert.equal(url.searchParams.get("max"), "3");
+  });
+
   it("throws OneLookError with status on HTTP errors", async () => {
     const { fetchImpl } = mockFetch(() => new Response("rate limited", { status: 429 }));
     const client = new OneLookClient({ fetchImpl });

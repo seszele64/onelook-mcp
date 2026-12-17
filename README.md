@@ -10,26 +10,37 @@ Field notes on the endpoints and parameters (patterns, relations, usage data, cl
 
 | Tool | What it does |
 |---|---|
-| `define_word` | Definitions, pronunciation (ARPAbet), and syllable count for a word or spelling pattern. `*` = any run of letters, `?` / `_` = exactly one letter. Falls back to fuzzy/nearby matches. |
-| `search_words` | Find words matching a spelling pattern, optionally filtered by meaning (e.g. pattern `bl*` + meaning `snow` → blizzard, black ice, blanket…). |
-| `reverse_dictionary` | Describe a meaning/phrase and get words that mean it. Synonyms are marked `(synonym)`. Optional spelling-pattern filter. |
-| `find_rhymes` | Perfect rhymes with syllable counts. |
+| `define_word` | Definitions, parts of speech, pronunciation (ARPAbet), and syllable count for a word or spelling pattern. Exact matches are shown first, with non-exact matches under “Related words”. When nothing matches, offers spelling suggestions (did you mean…). Optional `part_of_speech` filter (`adj`, `n`, `v`, `adv`). |
+| `search_words` | Find words matching a spelling pattern, optionally filtered by meaning and/or part of speech (e.g. pattern `bl*` + meaning `snow` → blizzard, black ice, blanket…). |
+| `reverse_dictionary` | Describe a meaning/phrase and get words that mean it. Synonyms are marked `(synonym)`. Optional spelling-pattern filter and `part_of_speech`. |
+| `find_rhymes` | Perfect rhymes (`rel_rhy`) with syllable counts; set `near: true` for near rhymes (`rel_nry`). |
+
+All spelling-pattern inputs support OneLook's full pattern syntax: `*` (any run of letters), `?` / `_` (one letter), `#` (consonant), `@` (vowel, including `y`), `,` (alternatives, e.g. `?????,*y*`), `//letters//` (anagram, e.g. `//soulbeat`), `-letters` (exclude), `+letters` (restrict, e.g. `*+ban`), and spaces for phrases.
+
+Output is capped to stay friendly to model context windows: `max_results` defaults to 5 for `define_word`, definitions are truncated at 300 characters each, and total output is bounded with an explicit note when matches are omitted.
 
 Example calls and output:
 
 ```text
 define_word { "word": "serendipity" }
-→ ### serendipity _(5 syllables, /S EH0 R AH0 N D IH1 P IH0 T IY0/)_
+→ ### serendipity _(noun, 5 syllables, /S EH0 R AH0 N D IH1 P IH0 T IY0/)_
   **noun**
   - The phenomenon of making an unplanned, fortunate discovery...
+
+define_word { "word": "happpy" }
+→ No matches found for **happpy**. Did you mean: **happy**?
 
 reverse_dictionary { "description": "a feeling of great happiness" }
 → 1. **rejoicing** _(synonym)_ — (noun) An act of showing joy.
   2. **euphoria** — (noun) An excited state of joy; a feeling of intense happiness.
 
 find_rhymes { "word": "cat" }
-→ - that (1 syllable)
-  - at (1 syllable)
+→ - flat (1 syllable)
+  - brat (1 syllable)
+
+find_rhymes { "word": "happy", "near": true }
+→ - fancy (2 syllables)
+  - carry (2 syllables)
 ```
 
 ## Install & build
@@ -92,14 +103,14 @@ npm run build  # compile to dist/
 
 Layout:
 
-- `src/client.ts` — OneLook API client (query building, timeout, caching, typed errors)
-- `src/format.ts` — parsing/formatting of API results into Markdown for LLMs
+- `src/client.ts` — OneLook API client (query building, query-echo filtering, spellcheck, timeout, caching, typed errors)
+- `src/format.ts` — parsing/formatting of API results into Markdown for LLMs (with per-definition and total length caps)
 - `src/index.ts` — MCP server and tool definitions
-- `test/` — unit tests with a mocked `fetch`
+- `test/` — unit tests with a mocked `fetch`, plus end-to-end tool tests over an in-memory MCP transport
 - `docs/onelook-api.md` — reverse-engineered API reference and expansion notes
 
 ## Notes
 
 - The OneLook web pages themselves sit behind a bot challenge; only the JSON API is used here, and it works without authentication.
-- `define_word` and `search_words` return results ranked by OneLook; near-matches may appear alongside exact hits.
+- Results are ranked by OneLook; `define_word` separates exact hits from related/near matches.
 - This project is unofficial and not affiliated with OneLook or Datamuse.

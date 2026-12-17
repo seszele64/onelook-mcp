@@ -42,7 +42,10 @@ describe("parseDefinition", () => {
 describe("formatDefinitions", () => {
   it("groups definitions by part of speech and shows metadata", () => {
     const out = formatDefinitions([happy], { maxDefinitions: 5 });
-    assert.match(out, /^### happy _\(2 syllables, \/HH AE1 P IY0\/\)_/);
+    assert.match(
+      out,
+      /^### happy _\(adjective, verb, 2 syllables, \/HH AE1 P IY0\/\)_/,
+    );
     assert.match(out, /\*\*adjective\*\*\n- Having a feeling/);
     assert.match(out, /\*\*verb\*\*\n- \(informal\) To become happy\./);
   });
@@ -51,6 +54,32 @@ describe("formatDefinitions", () => {
     const out = formatDefinitions([happy], { maxDefinitions: 2 });
     assert.doesNotMatch(out, /To become happy/);
     assert.match(out, /…and 1 more definition/);
+  });
+
+  it("truncates overly long definitions", () => {
+    const long = "word ".repeat(200).trim();
+    const out = formatDefinitions(
+      [{ word: "verbose", defs: [`n\t${long}`] }],
+      { maxDefinitions: 1, maxDefinitionChars: 60 },
+    );
+    const defLine = out.split("\n").find((line) => line.startsWith("- "));
+    assert.ok(defLine);
+    assert.ok(defLine.length <= 62, `definition line too long: ${defLine.length}`);
+    assert.ok(defLine.endsWith("…"));
+  });
+
+  it("enforces a total output budget and notes omissions", () => {
+    const entries: OneLookEntry[] = Array.from({ length: 10 }, (_, index) => ({
+      word: `word${index}`,
+      defs: [`n\t${"definition text ".repeat(20).trim()}`],
+    }));
+    const out = formatDefinitions(entries, {
+      maxDefinitions: 1,
+      maxDefinitionChars: 300,
+      maxTotalChars: 500,
+    });
+    assert.ok(out.length <= 700, `output too long: ${out.length}`);
+    assert.match(out, /more match\(es\) omitted \(output limit reached\)/);
   });
 
   it("handles empty results and missing definitions", () => {
