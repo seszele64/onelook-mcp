@@ -2,7 +2,15 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import type { OneLookClient } from "../client.js";
 import { formatUsageExamples } from "../format.js";
-import { partOfSpeech, READ_ONLY, registerSafeTool, responseFormat } from "./common.js";
+import {
+  language,
+  partOfSpeech,
+  READ_ONLY,
+  registerSafeTool,
+  responseFormat,
+  timelineSchema,
+  usageExampleSchema,
+} from "./common.js";
 
 export function registerUsageTool(server: McpServer, client: OneLookClient): void {
   registerSafeTool(
@@ -16,6 +24,7 @@ export function registerUsageTool(server: McpServer, client: OneLookClient): voi
       inputSchema: {
         word: z.string().min(1).describe("Word or phrase to find usage examples for, e.g. `happy`."),
         part_of_speech: partOfSpeech,
+        language,
         max_results: z
           .number()
           .int()
@@ -29,12 +38,20 @@ export function registerUsageTool(server: McpServer, client: OneLookClient): voi
           .describe("Include the usage timeline (first year, mean year, per-decade frequency)."),
         response_format: responseFormat,
       },
+      outputSchema: {
+        word: z.string(),
+        part_of_speech: z.string().optional(),
+        language: z.string(),
+        examples: z.array(usageExampleSchema),
+        timeline: timelineSchema.optional(),
+      },
       annotations: READ_ONLY,
     },
-    async ({ word, part_of_speech, max_results, include_timeline }, extra) => {
+    async ({ word, part_of_speech, language: lang, max_results, include_timeline }, extra) => {
       const result = await client.usageExamples(
         word,
-        { max: max_results, pos: part_of_speech, includeTimeline: include_timeline },
+        // English omits `v` (ol_gte2 suppresses rel_wke); Spanish sends v=es.
+        { max: max_results, pos: part_of_speech, includeTimeline: include_timeline, language: lang },
         extra.signal,
       );
       return {
@@ -42,6 +59,7 @@ export function registerUsageTool(server: McpServer, client: OneLookClient): voi
         data: {
           word,
           part_of_speech,
+          language: lang,
           examples: result.examples,
           timeline: result.timeline,
         },

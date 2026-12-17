@@ -1,7 +1,7 @@
 {
   "name": "onelook-mcp",
-  "version": "0.2.0",
-  "description": "MCP server for OneLook: dictionary lookups, wildcard searches, reverse dictionary, thesaurus, rhymes, phonetic/related-word search, suggestions, and usage stats.",
+  "version": "0.3.0",
+  "description": "MCP server for OneLook: dictionary lookups, wildcard searches, reverse dictionary, thesaurus, rhymes, phonetic/related-word search, concept clusters, composite word reports, suggestions, and usage stats.",
   "type": "module",
   "bin": {
     "onelook-mcp": "dist/index.js"
@@ -29,11 +29,14 @@
     "dictionary",
     "thesaurus",
     "rhymes",
-    "word-search"
+    "word-search",
+    "concept-clusters",
+    "mcp-server"
   ],
   "scripts": {
     "build": "tsc && node scripts/ensure-bin.mjs",
     "start": "node dist/index.js",
+    "start:http": "node dist/http.js",
     "dev": "tsx src/index.ts",
     "test": "tsx --test test/*.test.ts",
     "test:live": "LIVE_TESTS=1 npm test",

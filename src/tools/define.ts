@@ -2,7 +2,16 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import type { OneLookClient } from "../client.js";
 import { formatDefinitions } from "../format.js";
-import { PATTERN_HELP, partOfSpeech, READ_ONLY, registerSafeTool, responseFormat } from "./common.js";
+import {
+  entrySchema,
+  language,
+  PATTERN_HELP,
+  partOfSpeech,
+  READ_ONLY,
+  registerSafeTool,
+  responseFormat,
+  versionForLanguage,
+} from "./common.js";
 
 export function registerDefineTool(server: McpServer, client: OneLookClient): void {
   registerSafeTool(
@@ -21,6 +30,7 @@ export function registerDefineTool(server: McpServer, client: OneLookClient): vo
           .min(1)
           .describe("Word or OneLook spelling pattern to look up (supports `*`, `?`/`_`, `#`, `@`, `,`, `//`, `-`, `+`)."),
         part_of_speech: partOfSpeech,
+        language,
         max_results: z
           .number()
           .int()
@@ -37,18 +47,31 @@ export function registerDefineTool(server: McpServer, client: OneLookClient): vo
           .describe("Maximum number of definitions to show per word (1-50)."),
         response_format: responseFormat,
       },
+      outputSchema: {
+        query: z.string(),
+        language: z.string(),
+        exact: z.array(entrySchema),
+        related: z.array(entrySchema),
+        suggestions: z.array(z.string()),
+      },
       annotations: READ_ONLY,
     },
-    async ({ word, part_of_speech, max_results, max_definitions }, extra) => {
+    async ({ word, part_of_speech, language: lang, max_results, max_definitions }, extra) => {
       const entries = await client.words(
-        { sp: word, pos: part_of_speech, md: "dsrp", max: max_results },
+        {
+          sp: word,
+          pos: part_of_speech,
+          md: "dsrp",
+          max: max_results,
+          v: versionForLanguage(lang),
+        },
         extra.signal,
       );
       if (entries.length === 0) {
         let text = `No matches found for **${word}**.`;
         let suggestions: string[] = [];
         if (/^[A-Za-z]+$/.test(word)) {
-          suggestions = await client.spellcheck(word, 3, extra.signal);
+          suggestions = await client.spellcheck(word, 3, extra.signal, lang);
           text +=
             suggestions.length > 0
               ? ` Did you mean: ${suggestions.map((s) => `**${s}**`).join(", ")}?`
@@ -58,7 +81,7 @@ export function registerDefineTool(server: McpServer, client: OneLookClient): vo
         }
         return {
           text,
-          data: { query: word, exact: [], related: [], suggestions },
+          data: { query: word, language: lang, exact: [], related: [], suggestions },
         };
       }
 
@@ -78,11 +101,11 @@ export function registerDefineTool(server: McpServer, client: OneLookClient): vo
                 maxTotalChars: 2500,
               })}`
             : exactText;
-        return { text, data: { query: word, exact, related } };
+        return { text, data: { query: word, language: lang, exact, related, suggestions: [] } };
       }
       return {
         text: formatDefinitions(entries, { maxDefinitions: max_definitions }),
-        data: { query: word, exact: [], related: entries },
+        data: { query: word, language: lang, exact: [], related: entries, suggestions: [] },
       };
     },
   );

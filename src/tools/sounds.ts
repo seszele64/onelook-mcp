@@ -2,7 +2,15 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import type { OneLookClient } from "../client.js";
 import { formatThesaurus } from "../format.js";
-import { partOfSpeech, READ_ONLY, registerSafeTool, responseFormat } from "./common.js";
+import {
+  entrySchema,
+  language,
+  partOfSpeech,
+  READ_ONLY,
+  registerSafeTool,
+  responseFormat,
+  versionForLanguage,
+} from "./common.js";
 
 const soundModes = [
   "sounds_like",
@@ -44,7 +52,7 @@ export function registerSoundsLikeTool(server: McpServer, client: OneLookClient)
       description:
         "Find words by sound rather than spelling: phonetic sound-alikes (`sl=fonetic` → phonetic, phenetic, fanatic…), " +
         "near rhymes (`sl=rhy:cat`), stress patterns (`sl=stress:10`), vowel sounds (`sl=vowels:ball`), " +
-        "or syllable counts (`sl=pp:???`). Can be combined with `meaning` and `part_of_speech` filters.",
+        "or syllable counts (`sl=pp:???`). Can be combined with `meaning`, `topics`, and `part_of_speech` filters.",
       inputSchema: {
         mode: z
           .enum(soundModes)
@@ -65,7 +73,12 @@ export function registerSoundsLikeTool(server: McpServer, client: OneLookClient)
           .string()
           .optional()
           .describe("Optional meaning/description to combine with the sound constraint."),
+        topics: z
+          .string()
+          .optional()
+          .describe("Optional topic boost used with meaning (e.g. `Happiness`)."),
         part_of_speech: partOfSpeech,
+        language,
         max_results: z
           .number()
           .int()
@@ -86,6 +99,16 @@ export function registerSoundsLikeTool(server: McpServer, client: OneLookClient)
           .describe("Definitions to show per result when include_definitions is true (1-5)."),
         response_format: responseFormat,
       },
+      outputSchema: {
+        mode: z.string(),
+        value: z.string(),
+        sl: z.string(),
+        meaning: z.string().optional(),
+        topics: z.string().optional(),
+        part_of_speech: z.string().optional(),
+        language: z.string(),
+        results: z.array(entrySchema),
+      },
       annotations: READ_ONLY,
     },
     async (
@@ -93,7 +116,9 @@ export function registerSoundsLikeTool(server: McpServer, client: OneLookClient)
         mode,
         value,
         meaning,
+        topics,
         part_of_speech,
+        language: lang,
         max_results,
         include_definitions,
         max_definitions,
@@ -105,9 +130,11 @@ export function registerSoundsLikeTool(server: McpServer, client: OneLookClient)
         {
           sl,
           ml: meaning,
+          topics,
           pos: part_of_speech,
           md: "dpsf",
           max: max_results,
+          v: versionForLanguage(lang),
         },
         extra.signal,
       );
@@ -127,7 +154,9 @@ export function registerSoundsLikeTool(server: McpServer, client: OneLookClient)
           value,
           sl,
           meaning,
+          topics,
           part_of_speech,
+          language: lang,
           results: entries,
         },
       };

@@ -2,7 +2,13 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import type { OneLookClient } from "../client.js";
 import { formatSuggestions } from "../format.js";
-import { READ_ONLY, registerSafeTool, responseFormat } from "./common.js";
+import {
+  language,
+  READ_ONLY,
+  registerSafeTool,
+  responseFormat,
+  suggestionSchema,
+} from "./common.js";
 
 export function registerSuggestTool(server: McpServer, client: OneLookClient): void {
   registerSafeTool(
@@ -28,6 +34,7 @@ export function registerSuggestTool(server: McpServer, client: OneLookClient): v
           .describe(
             "If true, use fuzzy “did you mean” suggestions (`v=ol_gte2_suggest`) instead of prefix autocomplete.",
           ),
+        language,
         max_results: z
           .number()
           .int()
@@ -37,12 +44,18 @@ export function registerSuggestTool(server: McpServer, client: OneLookClient): v
           .describe("Maximum number of suggestions to return (1-50)."),
         response_format: responseFormat,
       },
+      outputSchema: {
+        text: z.string(),
+        fuzzy: z.boolean(),
+        language: z.string(),
+        suggestions: z.array(suggestionSchema),
+      },
       annotations: READ_ONLY,
     },
-    async ({ text, fuzzy, max_results }, extra) => {
+    async ({ text, fuzzy, language: lang, max_results }, extra) => {
       const suggestions = await client.suggest(
         text,
-        { fuzzy, max: max_results },
+        { fuzzy, max: max_results, language: lang },
         extra.signal,
       );
       return {
@@ -50,6 +63,7 @@ export function registerSuggestTool(server: McpServer, client: OneLookClient): v
         data: {
           text,
           fuzzy,
+          language: lang,
           suggestions,
         },
       };

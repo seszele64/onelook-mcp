@@ -2,7 +2,16 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import type { OneLookClient } from "../client.js";
 import { formatDefinitions } from "../format.js";
-import { PATTERN_HELP, partOfSpeech, READ_ONLY, registerSafeTool, responseFormat } from "./common.js";
+import {
+  entrySchema,
+  language,
+  PATTERN_HELP,
+  partOfSpeech,
+  READ_ONLY,
+  registerSafeTool,
+  responseFormat,
+  versionForLanguage,
+} from "./common.js";
 
 export function registerSearchTool(server: McpServer, client: OneLookClient): void {
   registerSafeTool(
@@ -11,7 +20,7 @@ export function registerSearchTool(server: McpServer, client: OneLookClient): vo
     {
       title: "Search words by pattern and meaning",
       description:
-        "Find words matching a OneLook spelling pattern, optionally narrowed by meaning. " +
+        "Find words matching a OneLook spelling pattern, optionally narrowed by meaning and a topic boost. " +
         PATTERN_HELP +
         " Combine with meaning like OneLook's `pattern:meaning` search (e.g. `bl*` + meaning `snow` finds blizzard, black ice, blanket…).",
       inputSchema: {
@@ -23,7 +32,12 @@ export function registerSearchTool(server: McpServer, client: OneLookClient): vo
           .string()
           .optional()
           .describe("Optional meaning/description that matches must be related to (reverse-dictionary filter)."),
+        topics: z
+          .string()
+          .optional()
+          .describe("Optional topic boost used with meaning (e.g. `Happiness`, `Food`)."),
         part_of_speech: partOfSpeech,
+        language,
         max_results: z
           .number()
           .int()
@@ -40,11 +54,30 @@ export function registerSearchTool(server: McpServer, client: OneLookClient): vo
           .describe("Maximum number of definitions to show per word (1-50)."),
         response_format: responseFormat,
       },
+      outputSchema: {
+        pattern: z.string(),
+        meaning: z.string().optional(),
+        topics: z.string().optional(),
+        part_of_speech: z.string().optional(),
+        language: z.string(),
+        results: z.array(entrySchema),
+      },
       annotations: READ_ONLY,
     },
-    async ({ pattern, meaning, part_of_speech, max_results, max_definitions }, extra) => {
+    async (
+      { pattern, meaning, topics, part_of_speech, language: lang, max_results, max_definitions },
+      extra,
+    ) => {
       const entries = await client.words(
-        { sp: pattern, ml: meaning, pos: part_of_speech, md: "dp", max: max_results },
+        {
+          sp: pattern,
+          ml: meaning,
+          topics,
+          pos: part_of_speech,
+          md: "dp",
+          max: max_results,
+          v: versionForLanguage(lang),
+        },
         extra.signal,
       );
       const label = meaning ? `pattern **${pattern}** meaning “${meaning}”` : `pattern **${pattern}**`;
@@ -54,7 +87,7 @@ export function registerSearchTool(server: McpServer, client: OneLookClient): vo
           : formatDefinitions(entries, { maxDefinitions: max_definitions });
       return {
         text,
-        data: { pattern, meaning, part_of_speech, results: entries },
+        data: { pattern, meaning, topics, part_of_speech, language: lang, results: entries },
       };
     },
   );

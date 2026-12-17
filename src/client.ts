@@ -1,7 +1,7 @@
 import { setTimeout as sleep } from "node:timers/promises";
 
 export const DEFAULT_BASE_URL = "https://api.onelook.com";
-const USER_AGENT = "onelook-mcp/0.2.0 (+https://www.onelook.com)";
+const USER_AGENT = "onelook-mcp/0.3.0 (+https://www.onelook.com)";
 const RETRYABLE_STATUSES = new Set([429, 502, 503]);
 const MAX_RETRY_AFTER_MS = 5_000;
 
@@ -39,6 +39,10 @@ export interface WordSearchParams {
   sl?: string;
   /** Part-of-speech preference/filter: `adj`, `n`, `v`, `adv`. */
   pos?: string;
+  /** Language index override (`v` param). Omit/`ol_gte2` for English, `es` for Spanish. */
+  v?: string;
+  /** Optional topic boost used with `ml` (e.g. `Happiness`). */
+  topics?: string;
   /** Synonyms of this word (Datamuse-compatible relation). */
   rel_syn?: string;
   /** Antonyms of this word. */
@@ -63,6 +67,14 @@ export interface WordSearchParams {
   rel_com?: string;
   /** Wholes or groups this word is part of. */
   rel_par?: string;
+  /** Homophones (words that sound the same). */
+  rel_hom?: string;
+  /** Consonant-match words. */
+  rel_cns?: string;
+  /** Concept cluster id for `rel_cls`. */
+  rel_cls?: string;
+  /** Randomize cluster results (`rand=1`). */
+  rand?: string;
   /** Approximate rhymes; legacy alternative to `rel_rhy`, used together with `sl`. */
   arhy?: "1";
   /** Metadata flags: `d` defs, `s` syllables, `r` pronunciation, `p` parts of speech, `f` frequency, `x` relation JSON. */
@@ -150,11 +162,12 @@ export class OneLookClient {
   }
 
   async words(params: WordSearchParams, signal?: AbortSignal): Promise<OneLookEntry[]> {
-    const query = new URLSearchParams({ v: "ol_gte2" });
+    const query = new URLSearchParams({ v: params.v ?? "ol_gte2" });
     if (params.sp) query.set("sp", params.sp);
     if (params.ml) query.set("ml", params.ml);
     if (params.sl) query.set("sl", params.sl);
     if (params.pos) query.set("pos", params.pos);
+    if (params.topics) query.set("topics", params.topics);
     if (params.rel_syn) query.set("rel_syn", params.rel_syn);
     if (params.rel_ant) query.set("rel_ant", params.rel_ant);
     if (params.rel_wke) query.set("rel_wke", params.rel_wke);
@@ -167,6 +180,10 @@ export class OneLookClient {
     if (params.rel_gen) query.set("rel_gen", params.rel_gen);
     if (params.rel_com) query.set("rel_com", params.rel_com);
     if (params.rel_par) query.set("rel_par", params.rel_par);
+    if (params.rel_hom) query.set("rel_hom", params.rel_hom);
+    if (params.rel_cns) query.set("rel_cns", params.rel_cns);
+    if (params.rel_cls) query.set("rel_cls", params.rel_cls);
+    if (params.rand) query.set("rand", params.rand);
     if (params.arhy) query.set("arhy", params.arhy);
     if (params.md) query.set("md", params.md);
     if (params.max !== undefined) query.set("max", String(params.max));
@@ -193,8 +210,16 @@ export class OneLookClient {
    * Ask OneLook for spelling suggestions for a word. Returns suggested words
    * (excluding the input itself) ranked by the API.
    */
-  async spellcheck(word: string, max = 3, signal?: AbortSignal): Promise<string[]> {
-    const entries = await this.words({ sp: word, k: "olt_spellcheck", max }, signal);
+  async spellcheck(
+    word: string,
+    max = 3,
+    signal?: AbortSignal,
+    language?: "en" | "es",
+  ): Promise<string[]> {
+    const entries = await this.words(
+      { sp: word, k: "olt_spellcheck", max, v: language === "es" ? "es" : undefined },
+      signal,
+    );
     const needle = word.trim().toLowerCase();
     const seen = new Set<string>();
     const suggestions: string[] = [];
@@ -214,11 +239,19 @@ export class OneLookClient {
    */
   async suggest(
     text: string,
-    options: { fuzzy?: boolean; max?: number } = {},
+    options: { fuzzy?: boolean; max?: number; language?: "en" | "es" } = {},
     signal?: AbortSignal,
   ): Promise<OneLookSuggestion[]> {
+    const version =
+      options.language === "es"
+        ? options.fuzzy
+          ? "es_suggest"
+          : "es"
+        : options.fuzzy
+          ? "ol_gte2_suggest"
+          : "ol_gte2";
     const query = new URLSearchParams({
-      v: options.fuzzy ? "ol_gte2_suggest" : "ol_gte2",
+      v: version,
       s: text,
     });
     if (options.max !== undefined) query.set("max", String(options.max));
@@ -240,7 +273,7 @@ export class OneLookClient {
    */
   async usageExamples(
     word: string,
-    options: { max?: number; pos?: string; includeTimeline?: boolean } = {},
+    options: { max?: number; pos?: string; includeTimeline?: boolean; language?: "en" | "es" } = {},
     signal?: AbortSignal,
   ): Promise<UsageExamplesResult> {
     const max = options.max ?? 5;
@@ -254,6 +287,9 @@ export class OneLookClient {
       max: String(includeTimeline ? max + 1 : max),
     });
     if (options.pos) query.set("pos", options.pos);
+    // English usage examples must omit `v` (v=ol_gte2 suppresses rel_wke results),
+    // while Spanish requires `v=es`.
+    if (options.language === "es") query.set("v", "es");
     if (includeTimeline) {
       query.set("qe", "rel_wke");
       query.set("md", "x");

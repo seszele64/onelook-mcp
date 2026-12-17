@@ -1,7 +1,9 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { OneLookClient } from "../client.js";
+import { registerClusterTool } from "./cluster.js";
 import { registerDefineTool } from "./define.js";
 import { registerRelatedTool } from "./related.js";
+import { registerReportTool } from "./report.js";
 import { registerReverseTool } from "./reverse.js";
 import { registerRhymesTool } from "./rhymes.js";
 import { registerSearchTool } from "./search.js";
@@ -22,4 +24,6 @@ export function registerTools(server: McpServer, client: OneLookClient): void {
   registerRelatedTool(server, client);
   registerSuggestTool(server, client);
   registerStatsTool(server, client);
+  registerClusterTool(server, client);
+  registerReportTool(server, client);
 }

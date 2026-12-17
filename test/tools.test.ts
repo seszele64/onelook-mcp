@@ -395,6 +395,7 @@ describe("MCP tools", () => {
         assert.equal(parsed.query, "happy");
         assert.equal(parsed.exact[0].word, "happy");
         assert.equal(parsed.related[0].word, "sappy");
+        assert.deepEqual(result.structuredContent, parsed);
         const related = await mcp.callTool({
           name: "related_words",
           arguments: { word: "happy", response_format: "json" },
@@ -402,6 +403,288 @@ describe("MCP tools", () => {
         const relatedParsed = JSON.parse(textOf(related));
         assert.equal(relatedParsed.relation, "associated");
         assert.equal(relatedParsed.results[0].word, "happy");
+        assert.deepEqual(related.structuredContent, relatedParsed);
+        const markdown = await mcp.callTool({
+          name: "define_word",
+          arguments: { word: "happy" },
+        });
+        assert.equal((markdown.structuredContent as { query?: string }).query, "happy");
+      },
+    );
+  });
+
+  it("forwards language, topics, and the new related-word relations", async () => {
+    await withServer(
+      (url) => {
+        if (url.searchParams.get("rel_hom") || url.searchParams.get("rel_cns")) {
+          return [
+            {
+              word: url.searchParams.get("rel_hom") ? "knight" : "hopper",
+              tags: ["n", "f:8.8"],
+              defs: ["n\tA word."],
+            },
+          ];
+        }
+        if (url.pathname === "/sug") return [{ word: "feliz", defs: ["u\tFeliz."] }];
+        if (url.searchParams.get("rel_wke")) return [];
+        return [{ word: "alegría", tags: ["n"], defs: ["n\tSensación de contento."] }];
+      },
+      async (mcp, calls) => {
+        await mcp.callTool({
+          name: "reverse_dictionary",
+          arguments: { description: "felicidad", topics: "Happiness", language: "es" },
+        });
+        await mcp.callTool({
+          name: "search_words",
+          arguments: { pattern: "fel*", meaning: "felicidad", topics: "Happiness", language: "es" },
+        });
+        const homophones = await mcp.callTool({
+          name: "related_words",
+          arguments: { word: "night", relation: "homophones" },
+        });
+        await mcp.callTool({
+          name: "related_words",
+          arguments: { word: "happy", relation: "consonant_match" },
+        });
+        await mcp.callTool({
+          name: "usage_examples",
+          arguments: { word: "feliz", language: "es" },
+        });
+        await mcp.callTool({
+          name: "word_suggestions",
+          arguments: { text: "fel", language: "es" },
+        });
+
+        assert.equal(calls[0].searchParams.get("v"), "es");
+        assert.equal(calls[0].searchParams.get("topics"), "Happiness");
+        assert.equal(calls[1].searchParams.get("v"), "es");
+        assert.equal(calls[1].searchParams.get("topics"), "Happiness");
+        assert.equal(calls[2].searchParams.get("rel_hom"), "night");
+        assert.match(textOf(homophones), /1\. \*\*knight\*\* _\(noun, 8\.8\/million\)_/);
+        assert.equal(calls[3].searchParams.get("rel_cns"), "happy");
+        assert.equal(calls[4].searchParams.get("v"), "es");
+        assert.equal(calls[5].pathname, "/sug");
+        assert.equal(calls[5].searchParams.get("v"), "es");
+      },
+    );
+  });
+
+  it("word_cluster resolves a word's cluster and lists members by cluster_id", async () => {
+    const clusterTags = [
+      "cluster:2726",
+      'cluster_titles:{"2726":["Ups and downs","Ups and downs","Ups and downs","33"]}',
+    ];
+    await withServer(
+      (url) => {
+        if (url.searchParams.get("sp") === "serendipity") {
+          return [
+            {
+              word: "serendipity",
+              score: 319109,
+              tags: clusterTags,
+              defs: ["n\tA lucky chance."],
+            },
+          ];
+        }
+        if (url.searchParams.get("rel_cls") === "2726") {
+          return [
+            {
+              word: "adventure",
+              score: 1000000,
+              tags: [...clusterTags, "n", "f:9.3"],
+              defs: ["n\tAn undertaking."],
+            },
+          ];
+        }
+        return [];
+      },
+      async (mcp, calls) => {
+        const byWord = await mcp.callTool({
+          name: "word_cluster",
+          arguments: { word: "serendipity", max_results: 3 },
+        });
+        assert.equal(calls[0].searchParams.get("sp"), "serendipity");
+        assert.equal(calls[0].searchParams.get("md"), "dc");
+        assert.equal(calls[1].searchParams.get("rel_cls"), "2726");
+        assert.equal(calls[1].searchParams.get("rand"), "1");
+        assert.equal(calls[1].searchParams.get("md"), "dpfc");
+        assert.match(textOf(byWord), /\*\*Concept cluster 2726 — Ups and downs\*\*/);
+        assert.match(textOf(byWord), /1\. \*\*adventure\*\* _\(noun, 9\.3\/million\)_/);
+        const structured = byWord.structuredContent as {
+          word?: string;
+          cluster: { id: string; title?: string; subjectId?: number };
+          results: Array<{ word: string }>;
+        };
+        assert.equal(structured.word, "serendipity");
+        assert.equal(structured.cluster.id, "2726");
+        assert.equal(structured.cluster.title, "Ups and downs");
+        assert.equal(structured.cluster.subjectId, 33);
+        assert.equal(structured.results[0].word, "adventure");
+
+        const byId = await mcp.callTool({
+          name: "word_cluster",
+          arguments: { cluster_id: "2726", max_results: 1 },
+        });
+        assert.equal(calls[2].searchParams.get("rel_cls"), "2726");
+        assert.equal((byId.structuredContent as { word?: string }).word, undefined);
+        assert.equal(
+          (byId.structuredContent as { cluster: { title?: string } }).cluster.title,
+          "Ups and downs",
+        );
+
+        const missing = await mcp.callTool({
+          name: "word_cluster",
+          arguments: { word: "zzzz" },
+        });
+        assert.match(textOf(missing), /No concept cluster found for \*\*zzzz\*\*\./);
+        assert.equal((missing.structuredContent as { cluster: unknown }).cluster, null);
+
+        const invalid = await mcp.callTool({ name: "word_cluster", arguments: {} });
+        assert.equal(invalid.isError, true);
+        assert.match(textOf(invalid), /Provide either `word` or `cluster_id`/);
+      },
+    );
+  });
+
+  it("word_report composes definitions, thesaurus, usage, stats, rhymes, and related words", async () => {
+    await withServer(
+      (url) => {
+        const params = url.searchParams;
+        if (params.get("k") === "olt_spellcheck") return [{ word: "happy" }];
+        if (params.get("sp") === "serendipity") {
+          return [
+            {
+              word: "serendipity",
+              numSyllables: 5,
+              tags: [
+                "n",
+                "pron:S EH2 R AH0 N D IH1 P IH0 T IY0",
+                "year_avg:1959.306",
+                "f_lyr:1.2",
+              ],
+              defs: ["n\tLucky chance."],
+              pronInfo: { phones: ["S", "EH"] },
+            },
+          ];
+        }
+        if (params.has("rel_syn")) {
+          return [{ word: "fortune", tags: ["n", "f:20"], defs: ["n\tLuck."] }];
+        }
+        if (params.has("rel_ant")) {
+          return [{ word: "misfortune", tags: ["n"], defs: ["n\tBad luck."] }];
+        }
+        if (params.has("rel_wke")) {
+          return [{ word: "q:NOUN:Book:Lucky <b>serendipity</b>." }];
+        }
+        if (params.has("rel_rhy")) {
+          return [{ word: "felicity", numSyllables: 4 }];
+        }
+        if (params.has("rel_trg")) {
+          return [{ word: "chance", tags: ["n"], defs: ["n\tLuck."] }];
+        }
+        return [];
+      },
+      async (mcp, calls) => {
+        const result = await mcp.callTool({
+          name: "word_report",
+          arguments: {
+            word: "serendipity",
+            include_rhymes: true,
+            include_related: true,
+            max_examples: 2,
+            max_synonyms: 5,
+            max_definitions: 2,
+          },
+        });
+        const text = textOf(result);
+        assert.match(text, /## Definition/);
+        assert.match(text, /### serendipity/);
+        assert.match(text, /## Synonyms/);
+        assert.match(text, /\*\*fortune\*\*/);
+        assert.match(text, /## Antonyms/);
+        assert.match(text, /\*\*misfortune\*\*/);
+        assert.match(text, /## Usage/);
+        assert.match(text, /\*\*serendipity\*\*/);
+        assert.match(text, /## Statistics/);
+        assert.match(text, /Mean usage year: 1959/);
+        assert.match(text, /## Rhymes/);
+        assert.match(text, /- felicity \(4 syllables\)/);
+        assert.match(text, /## Related words/);
+        assert.match(text, /\*\*chance\*\*/);
+
+        const structured = result.structuredContent as {
+          word: string;
+          entry: { word: string } | null;
+          thesaurus?: { synonyms: Array<{ word: string }>; antonyms: Array<{ word: string }> };
+          usage?: { examples: Array<{ sentence: string }> };
+          stats?: { yearAverage?: number } | null;
+          rhymes?: Array<{ word: string }>;
+          related?: Array<{ word: string }>;
+        };
+        assert.equal(structured.word, "serendipity");
+        assert.equal(structured.entry?.word, "serendipity");
+        assert.equal(structured.thesaurus?.synonyms[0].word, "fortune");
+        assert.equal(structured.thesaurus?.antonyms[0].word, "misfortune");
+        assert.match(structured.usage?.examples[0].sentence ?? "", /\*\*serendipity\*\*/);
+        assert.equal(structured.stats?.yearAverage, 1959.306);
+        assert.equal(structured.rhymes?.[0].word, "felicity");
+        assert.equal(structured.related?.[0].word, "chance");
+
+        const spCall = calls.find((url) => url.searchParams.get("sp") === "serendipity");
+        assert.equal(spCall?.searchParams.get("md"), "dpsrfqy");
+        const synCall = calls.find((url) => url.searchParams.has("rel_syn"));
+        assert.equal(synCall?.searchParams.get("max"), "5");
+
+        const missing = await mcp.callTool({
+          name: "word_report",
+          arguments: { word: "happpy" },
+        });
+        assert.match(textOf(missing), /No exact match found for \*\*happpy\*\*/);
+        assert.match(textOf(missing), /Did you mean: \*\*happy\*\*/);
+        assert.deepEqual((missing.structuredContent as { suggestions: string[] }).suggestions, [
+          "happy",
+        ]);
+      },
+    );
+  });
+
+  it("exposes MCP prompts", async () => {
+    await withServer(
+      () => [],
+      async (mcp) => {
+        const prompts = await mcp.listPrompts();
+        assert.deepEqual(
+          prompts.prompts.map((prompt) => prompt.name).sort(),
+          ["solve-crossword", "vocabulary-builder", "word-choice"],
+        );
+        const crossword = await mcp.getPrompt({
+          name: "solve-crossword",
+          arguments: { clue: "joyful feeling", pattern: "??????" },
+        });
+        const crosswordText =
+          crossword.messages[0]?.content.type === "text"
+            ? crossword.messages[0].content.text
+            : "";
+        assert.match(crosswordText, /joyful feeling/);
+        assert.match(crosswordText, /search_words/);
+
+        const vocab = await mcp.getPrompt({
+          name: "vocabulary-builder",
+          arguments: { word: "serendipity" },
+        });
+        const vocabText =
+          vocab.messages[0]?.content.type === "text" ? vocab.messages[0].content.text : "";
+        assert.match(vocabText, /word_report/);
+        assert.match(vocabText, /serendipity/);
+
+        const choice = await mcp.getPrompt({
+          name: "word-choice",
+          arguments: { words: "happy, glad, cheerful", context: "a birthday card" },
+        });
+        const choiceText =
+          choice.messages[0]?.content.type === "text" ? choice.messages[0].content.text : "";
+        assert.match(choiceText, /`happy`, `glad`, `cheerful`/);
+        assert.match(choiceText, /a birthday card/);
       },
     );
   });

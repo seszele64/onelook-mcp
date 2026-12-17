@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { OneLookClient } from "../src/client.js";
-import { wordStatsOf } from "../src/format.js";
+import { clusterInfoOf, wordStatsOf } from "../src/format.js";
 
 const live = process.env.LIVE_TESTS === "1";
 const client = new OneLookClient({ baseUrl: process.env.ONELOOK_API_BASE_URL });
@@ -58,5 +58,29 @@ describe("live OneLook API contract", { skip: !live }, () => {
     assert.ok(entry.pronInfo?.phones?.length, "expected pronInfo.phones");
     const stats = wordStatsOf(entry);
     assert.equal(typeof stats.yearAverage, "number");
+  });
+
+  it("supports Spanish, topics, homophones, and consonant matches", { timeout: 30_000 }, async () => {
+    const [spanish, topics, homophones, consonants] = await Promise.all([
+      client.words({ sp: "feliz", md: "dsrp", max: 1, v: "es" }),
+      client.words({ ml: "happy", topics: "Happiness", md: "dp", max: 3 }),
+      client.words({ rel_hom: "night", md: "dp", max: 3 }),
+      client.words({ rel_cns: "happy", md: "dp", max: 3 }),
+    ]);
+    assert.ok(spanish.some((entry) => entry.word.toLowerCase() === "feliz"));
+    assert.ok(topics.length > 0, "expected topic-boosted results");
+    assert.ok(homophones.some((entry) => entry.word.toLowerCase() === "knight"));
+    assert.ok(consonants.length > 0, "expected consonant matches");
+  });
+
+  it("returns concept cluster metadata and member words", { timeout: 30_000 }, async () => {
+    const lookup = await client.words({ sp: "serendipity", md: "dc", max: 1 });
+    const info = lookup.map((entry) => clusterInfoOf(entry)).find(Boolean);
+    assert.ok(info, "expected cluster metadata");
+    const members = await client.words({ rel_cls: info.id, rand: "1", md: "dpfc", max: 5 });
+    assert.ok(members.length > 0, "expected cluster members");
+    const memberInfo = clusterInfoOf(members[0], info.id);
+    assert.equal(memberInfo?.id, info.id);
+    assert.ok(memberInfo?.title, "expected a cluster title");
   });
 });

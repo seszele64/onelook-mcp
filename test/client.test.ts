@@ -125,6 +125,45 @@ describe("OneLookClient", () => {
     assert.equal(urls[7].searchParams.get("rel_par"), "car");
   });
 
+  it("forwards language, topics, homophone, consonant, and cluster parameters", async () => {
+    const { fetchImpl, calls } = mockFetch(() => jsonResponse([]));
+    const client = new OneLookClient({ fetchImpl });
+
+    await client.words({ sp: "feliz", v: "es", topics: "Happiness" });
+    await client.words({ rel_hom: "night", md: "dpf" });
+    await client.words({ rel_cns: "happy", md: "dpf" });
+    await client.words({ rel_cls: "2726", rand: "1", md: "dpfc", max: 5 });
+
+    const urls = calls.map((url) => new URL(url));
+    assert.equal(urls[0].searchParams.get("v"), "es");
+    assert.equal(urls[0].searchParams.get("topics"), "Happiness");
+    assert.equal(urls[1].searchParams.get("rel_hom"), "night");
+    assert.equal(urls[2].searchParams.get("rel_cns"), "happy");
+    assert.equal(urls[3].searchParams.get("rel_cls"), "2726");
+    assert.equal(urls[3].searchParams.get("rand"), "1");
+    assert.equal(urls[3].searchParams.get("md"), "dpfc");
+    assert.equal(urls[3].searchParams.get("max"), "5");
+  });
+
+  it("supports Spanish usage examples and suggestions", async () => {
+    const { fetchImpl, calls } = mockFetch((url) =>
+      url.includes("/sug") ? jsonResponse([{ word: "feliz" }]) : jsonResponse([]),
+    );
+    const client = new OneLookClient({ fetchImpl });
+
+    await client.usageExamples("feliz", { max: 2, language: "es" });
+    await client.suggest("fel", { max: 3, language: "es" });
+    await client.suggest("feliz", { fuzzy: true, max: 3, language: "es" });
+
+    const urls = calls.map((url) => new URL(url));
+    assert.equal(urls[0].pathname, "/words");
+    assert.equal(urls[0].searchParams.get("v"), "es");
+    assert.equal(urls[0].searchParams.get("rel_wke"), "feliz");
+    assert.equal(urls[1].pathname, "/sug");
+    assert.equal(urls[1].searchParams.get("v"), "es");
+    assert.equal(urls[2].searchParams.get("v"), "es_suggest");
+  });
+
   it("requests spelling suggestions and excludes the input itself", async () => {
     const { fetchImpl, calls } = mockFetch(() =>
       jsonResponse([

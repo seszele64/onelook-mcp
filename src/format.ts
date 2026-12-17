@@ -419,6 +419,77 @@ export function formatWordStats(entry: OneLookEntry, options: { word: string }):
   return lines.join("\n");
 }
 
+export interface ClusterInfo {
+  id: string;
+  title?: string;
+  shortTitle?: string;
+  subjectId?: number;
+}
+
+function jsonTag(tags: string[] | undefined, prefix: string): unknown {
+  const tag = tags?.find((candidate) => candidate.startsWith(`${prefix}:`));
+  if (!tag) return undefined;
+  try {
+    return JSON.parse(tag.slice(prefix.length + 1));
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Parse concept-cluster metadata (`md=c` tags) from a OneLook entry.
+ */
+export function clusterInfoOf(
+  entry: OneLookEntry,
+  fallbackId?: string,
+): ClusterInfo | undefined {
+  const clusterTag = entry.tags?.find((tag) => tag.startsWith("cluster:"));
+  const id = clusterTag ? clusterTag.slice("cluster:".length) : fallbackId;
+  if (!id) return undefined;
+
+  const info: ClusterInfo = { id };
+  const titles = jsonTag(entry.tags, "cluster_titles");
+  if (titles && typeof titles === "object" && !Array.isArray(titles)) {
+    const tuple = (titles as Record<string, unknown>)[id];
+    if (Array.isArray(tuple)) {
+      if (typeof tuple[0] === "string" && tuple[0]) info.title = tuple[0];
+      if (typeof tuple[2] === "string" && tuple[2]) info.shortTitle = tuple[2];
+      const subjectId = Number(tuple[3]);
+      if (Number.isFinite(subjectId) && subjectId >= 0) info.subjectId = subjectId;
+    }
+  }
+  return info;
+}
+
+/**
+ * Format a concept cluster header plus its member words.
+ */
+export function formatCluster(
+  info: ClusterInfo | undefined,
+  entries: OneLookEntry[],
+  options: {
+    includeDefinitions: boolean;
+    maxDefinitions: number;
+    maxDefinitionChars?: number;
+  },
+): string {
+  const lines: string[] = [];
+  if (info) {
+    lines.push(`**Concept cluster ${info.id}${info.title ? ` — ${info.title}` : ""}**`);
+    if (info.shortTitle && info.shortTitle !== info.title) {
+      lines.push(`- Short name: ${info.shortTitle}`);
+    }
+    if (info.subjectId !== undefined) lines.push(`- Subject id: ${info.subjectId}`);
+  } else {
+    lines.push("**Concept cluster**");
+  }
+  const body =
+    entries.length === 0
+      ? "No words found in this cluster."
+      : formatThesaurus(entries, options);
+  return `${lines.join("\n")}\n\n${body}`;
+}
+
 export function formatRhymes(entries: OneLookEntry[]): string {
   if (entries.length === 0) return "No rhymes found.";
   return entries

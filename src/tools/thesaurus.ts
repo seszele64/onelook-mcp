@@ -2,7 +2,15 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import type { OneLookClient } from "../client.js";
 import { formatThesaurus } from "../format.js";
-import { partOfSpeech, READ_ONLY, registerSafeTool, responseFormat } from "./common.js";
+import {
+  entrySchema,
+  language,
+  partOfSpeech,
+  READ_ONLY,
+  registerSafeTool,
+  responseFormat,
+  versionForLanguage,
+} from "./common.js";
 
 export function registerThesaurusTool(server: McpServer, client: OneLookClient): void {
   registerSafeTool(
@@ -20,6 +28,7 @@ export function registerThesaurusTool(server: McpServer, client: OneLookClient):
           .default("synonyms")
           .describe("Whether to return synonyms (default) or antonyms."),
         part_of_speech: partOfSpeech,
+        language,
         max_results: z
           .number()
           .int()
@@ -40,10 +49,25 @@ export function registerThesaurusTool(server: McpServer, client: OneLookClient):
           .describe("Definitions to show per result when include_definitions is true (1-5)."),
         response_format: responseFormat,
       },
+      outputSchema: {
+        word: z.string(),
+        relation: z.string(),
+        part_of_speech: z.string().optional(),
+        language: z.string(),
+        results: z.array(entrySchema),
+      },
       annotations: READ_ONLY,
     },
     async (
-      { word, relation, part_of_speech, max_results, include_definitions, max_definitions },
+      {
+        word,
+        relation,
+        part_of_speech,
+        language: lang,
+        max_results,
+        include_definitions,
+        max_definitions,
+      },
       extra,
     ) => {
       const entries = await client.words(
@@ -52,6 +76,7 @@ export function registerThesaurusTool(server: McpServer, client: OneLookClient):
           pos: part_of_speech,
           md: "dpf",
           max: max_results,
+          v: versionForLanguage(lang),
         },
         extra.signal,
       );
@@ -69,7 +94,7 @@ export function registerThesaurusTool(server: McpServer, client: OneLookClient):
       }
       return {
         text,
-        data: { word, relation, part_of_speech, results: entries },
+        data: { word, relation, part_of_speech, language: lang, results: entries },
       };
     },
   );

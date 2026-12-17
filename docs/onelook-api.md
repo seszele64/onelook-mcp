@@ -258,14 +258,16 @@ curl -sG 'https://api.onelook.com/sug' --data-urlencode 'v=ol_gte2_suggest' --da
 ## Implications for `onelook-mcp`
 
 - Use `https://api.onelook.com` as the base URL: direct, CORS-enabled, unchallenged, 7-day cacheable.
-- New tools now easy to add with no new infrastructure:
+- Implemented tools built on these findings:
   - `thesaurus` — `rel_syn` / `rel_ant` with definitions + frequency.
-  - `find_rhymes` upgrade — `rel_rhy` (and `rel_nry` for near rhymes).
+  - `find_rhymes` — `rel_rhy` (and `rel_nry` for near rhymes).
   - `sounds_like` — `sl=<word>` phonetic matches, or `sl=stress:` / `sl=pp:` constraints.
   - `usage_examples` — `rel_wke` sentences + `md=x&qe=rel_wke` timeline stats.
-  - `suggest` / `spellcheck` — `/sug` and `k=olt_spellcheck`.
+  - `word_suggestions` / spellcheck — `/sug` and `k=olt_spellcheck`.
   - `word_stats` — `md=fy` frequency, decade usage, lyrics/legal stats.
-  - `related_words` — `rel_trg`, `rel_jja`, `rel_jjb`, concept clusters (`rel_cls` + `md=c`).
-  - Position filter — add `pos` to `reverse_dictionary` / `search_words`; support `v=es` for Spanish.
-- Pattern operators `#`, `@`, `,`, `//`, `-`, `+` already work server-side through `sp`; document them in the `define_word` / `search_words` tool descriptions.
+  - `related_words` — `rel_trg`, `rel_jja`, `rel_jjb`, `rel_hom`, `rel_cns`, and lexical relations.
+  - `word_cluster` — `md=c` to resolve cluster metadata, then `rel_cls=<id>&rand=1&md=dpfc` for members.
+  - `word_report` — composite definition, thesaurus, usage, stats, and optional rhymes/related words.
+- Cross-cutting parameters: `language: "en" | "es"` maps to `v=ol_gte2` (or omitted for `rel_wke`) and `v=es`; `topics` boosts meaning searches (`ml`).
+- Pattern operators `#`, `@`, `,`, `//`, `-`, `+` already work server-side through `sp`; documented in the `define_word` / `search_words` tool descriptions.
 - Skip `qe=ml` query-echo entries (tagged `query`) if `qe` is ever enabled.

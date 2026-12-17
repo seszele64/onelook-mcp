@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+  clusterInfoOf,
+  formatCluster,
   formatDefinitions,
   formatMeaningResults,
   formatRhymes,
@@ -290,6 +292,54 @@ describe("wordStatsOf and formatWordStats", () => {
     assert.equal(
       formatWordStats({ word: "zzzz" }, { word: "zzzz" }),
       "No usage stats available for **zzzz**.",
+    );
+  });
+});
+
+describe("clusterInfoOf and formatCluster", () => {
+  const entry: OneLookEntry = {
+    word: "serendipity",
+    tags: [
+      "cluster:2726",
+      'cluster_titles:{"2726":["Ups and downs","Ups and downs","Ups and downs","33"]}',
+    ],
+  };
+
+  it("parses cluster metadata from tags", () => {
+    assert.deepEqual(clusterInfoOf(entry), {
+      id: "2726",
+      title: "Ups and downs",
+      shortTitle: "Ups and downs",
+      subjectId: 33,
+    });
+  });
+
+  it("uses a fallback id and ignores malformed metadata", () => {
+    assert.deepEqual(clusterInfoOf({ word: "x", tags: ["cluster_titles:not-json"] }, "42"), {
+      id: "42",
+    });
+    assert.equal(clusterInfoOf({ word: "x" }), undefined);
+  });
+
+  it("formats a cluster header and its members", () => {
+    const info = { id: "2726", title: "Ups and downs", shortTitle: "Ups and downs", subjectId: 33 };
+    const out = formatCluster(
+      info,
+      [
+        {
+          word: "adventure",
+          tags: ["n", "f:9.3"],
+          defs: ["n\tAn undertaking."],
+        },
+      ],
+      { includeDefinitions: true, maxDefinitions: 1 },
+    );
+    assert.match(out, /\*\*Concept cluster 2726 — Ups and downs\*\*/);
+    assert.match(out, /- Subject id: 33/);
+    assert.match(out, /1\. \*\*adventure\*\* _\(noun, 9\.3\/million\)_ — \(noun\) An undertaking\./);
+    assert.match(
+      formatCluster(undefined, [], { includeDefinitions: true, maxDefinitions: 1 }),
+      /No words found in this cluster\./,
     );
   });
 });

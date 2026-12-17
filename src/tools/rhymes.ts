@@ -2,7 +2,14 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import type { OneLookClient } from "../client.js";
 import { formatRhymes } from "../format.js";
-import { READ_ONLY, registerSafeTool, responseFormat } from "./common.js";
+import {
+  entrySchema,
+  language,
+  READ_ONLY,
+  registerSafeTool,
+  responseFormat,
+  versionForLanguage,
+} from "./common.js";
 
 export function registerRhymesTool(server: McpServer, client: OneLookClient): void {
   registerSafeTool(
@@ -11,7 +18,7 @@ export function registerRhymesTool(server: McpServer, client: OneLookClient): vo
     {
       title: "Find rhymes",
       description:
-        "Find English words that rhyme with the given word, with syllable counts. " +
+        "Find words that rhyme with the given word, with syllable counts. " +
         "Returns perfect rhymes by default (e.g. cat → flat, brat, pat); set `near: true` for near rhymes " +
         "(e.g. happy → fancy, carry, nasty).",
       inputSchema: {
@@ -20,6 +27,7 @@ export function registerRhymesTool(server: McpServer, client: OneLookClient): vo
           .boolean()
           .default(false)
           .describe("If true, return near rhymes instead of perfect rhymes."),
+        language,
         max_results: z
           .number()
           .int()
@@ -29,13 +37,19 @@ export function registerRhymesTool(server: McpServer, client: OneLookClient): vo
           .describe("Maximum number of rhymes to return (1-100)."),
         response_format: responseFormat,
       },
+      outputSchema: {
+        word: z.string(),
+        near: z.boolean(),
+        language: z.string(),
+        results: z.array(entrySchema),
+      },
       annotations: READ_ONLY,
     },
-    async ({ word, near, max_results }, extra) => {
+    async ({ word, near, language: lang, max_results }, extra) => {
       const entries = await client.words(
         near
-          ? { rel_nry: word, md: "ds", max: max_results }
-          : { rel_rhy: word, md: "ds", max: max_results },
+          ? { rel_nry: word, md: "ds", max: max_results, v: versionForLanguage(lang) }
+          : { rel_rhy: word, md: "ds", max: max_results, v: versionForLanguage(lang) },
         extra.signal,
       );
       const text =
@@ -44,7 +58,7 @@ export function registerRhymesTool(server: McpServer, client: OneLookClient): vo
             ? `No near rhymes found for **${word}**.`
             : `No rhymes found for **${word}**.`
           : formatRhymes(entries);
-      return { text, data: { word, near, results: entries } };
+      return { text, data: { word, near, language: lang, results: entries } };
     },
   );
 }
