@@ -2,7 +2,9 @@
 
 An [MCP](https://modelcontextprotocol.io) server for [OneLook](https://www.onelook.com), exposing its multi-dictionary definitions, wildcard/spelling-pattern search, reverse dictionary, and rhyme index as tools for LLM agents.
 
-OneLook has no official public API; this server calls the same internal JSON endpoints (`https://www.onelook.com/api/words`) that onelook.com uses itself. No API key is needed. Requests are cached in memory for 10 minutes to stay polite.
+OneLook has no official public API; this server calls the JSON endpoints that onelook.com uses itself, via the direct host `https://api.onelook.com` (also mirrored at `https://www.onelook.com/api`). No API key is needed. Requests are cached in memory for 10 minutes to stay polite.
+
+Field notes on the endpoints and parameters (patterns, relations, usage data, clusters, autocomplete, Spanish) are in [`docs/onelook-api.md`](docs/onelook-api.md).
 
 ## Tools
 
@@ -45,7 +47,7 @@ Run directly (stdio transport):
 node dist/index.js
 ```
 
-Optional environment variable: `ONELOOK_API_BASE_URL` (defaults to `https://www.onelook.com/api`).
+Optional environment variable: `ONELOOK_API_BASE_URL` (defaults to `https://api.onelook.com`).
 
 ## Use with OpenCode
 
@@ -94,6 +96,7 @@ Layout:
 - `src/format.ts` — parsing/formatting of API results into Markdown for LLMs
 - `src/index.ts` — MCP server and tool definitions
 - `test/` — unit tests with a mocked `fetch`
+- `docs/onelook-api.md` — reverse-engineered API reference and expansion notes
 
 ## Notes
 

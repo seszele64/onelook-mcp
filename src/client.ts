@@ -1,4 +1,4 @@
-export const DEFAULT_BASE_URL = "https://www.onelook.com/api";
+export const DEFAULT_BASE_URL = "https://api.onelook.com";
 const USER_AGENT = "onelook-mcp/0.1.0 (+https://www.onelook.com)";
 
 export interface OneLookEntry {
