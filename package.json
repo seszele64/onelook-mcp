@@ -1,6 +1,8 @@
 {
   "name": "onelook-mcp",
   "version": "0.3.0",
+  "license": "MIT",
+  "author": "seszele64 (https://github.com/seszele64)",
   "description": "MCP server for OneLook: dictionary lookups, wildcard searches, reverse dictionary, thesaurus, rhymes, phonetic/related-word search, concept clusters, composite word reports, suggestions, and usage stats.",
   "type": "module",
   "bin": {
@@ -9,7 +11,8 @@
   "main": "dist/index.js",
   "files": [
     "dist",
-    "README.md"
+    "README.md",
+    "LICENSE"
   ],
   "publishConfig": {
     "access": "public"

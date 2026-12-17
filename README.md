@@ -1,5 +1,10 @@
 # onelook-mcp
 
+[![CI](https://github.com/seszele64/onelook-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/seszele64/onelook-mcp/actions/workflows/ci.yml)
+[![npm version](https://img.shields.io/npm/v/onelook-mcp)](https://www.npmjs.com/package/onelook-mcp)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![Node.js >=20](https://img.shields.io/badge/node-%3E%3D20-brightgreen)](https://nodejs.org)
+
 An [MCP](https://modelcontextprotocol.io) server for [OneLook](https://www.onelook.com), exposing its multi-dictionary definitions, wildcard/spelling-pattern search, reverse dictionary, thesaurus, rhyme and phonetic indexes, related-word relations, concept clusters, composite word reports, autocomplete, and corpus statistics as tools for LLM agents. Supports English and Spanish, MCP structured output, prompts, and both stdio and Streamable HTTP transports.
 
 OneLook has no official public API; this server calls the JSON endpoints that onelook.com uses itself, via the direct host `https://api.onelook.com` (also mirrored at `https://www.onelook.com/api`). No API key is needed. Requests are cached in memory for 10 minutes to stay polite.
