@@ -101,6 +101,30 @@ describe("OneLookClient", () => {
     assert.equal(nryUrl.searchParams.get("rel_nry"), "happy");
   });
 
+  it("forwards sound constraints and related-word relation parameters", async () => {
+    const { fetchImpl, calls } = mockFetch(() => jsonResponse([]));
+    const client = new OneLookClient({ fetchImpl });
+
+    await client.words({ sl: "fonetic" });
+    await client.words({ rel_trg: "happy" });
+    await client.words({ rel_jja: "happy" });
+    await client.words({ rel_jjb: "ocean" });
+    await client.words({ rel_spc: "bird" });
+    await client.words({ rel_gen: "bird" });
+    await client.words({ rel_com: "car" });
+    await client.words({ rel_par: "car" });
+
+    const urls = calls.map((url) => new URL(url));
+    assert.equal(urls[0].searchParams.get("sl"), "fonetic");
+    assert.equal(urls[1].searchParams.get("rel_trg"), "happy");
+    assert.equal(urls[2].searchParams.get("rel_jja"), "happy");
+    assert.equal(urls[3].searchParams.get("rel_jjb"), "ocean");
+    assert.equal(urls[4].searchParams.get("rel_spc"), "bird");
+    assert.equal(urls[5].searchParams.get("rel_gen"), "bird");
+    assert.equal(urls[6].searchParams.get("rel_com"), "car");
+    assert.equal(urls[7].searchParams.get("rel_par"), "car");
+  });
+
   it("requests spelling suggestions and excludes the input itself", async () => {
     const { fetchImpl, calls } = mockFetch(() =>
       jsonResponse([

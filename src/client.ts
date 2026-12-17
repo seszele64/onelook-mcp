@@ -1,9 +1,15 @@
 import { setTimeout as sleep } from "node:timers/promises";
 
 export const DEFAULT_BASE_URL = "https://api.onelook.com";
-const USER_AGENT = "onelook-mcp/0.1.0 (+https://www.onelook.com)";
+const USER_AGENT = "onelook-mcp/0.2.0 (+https://www.onelook.com)";
 const RETRYABLE_STATUSES = new Set([429, 502, 503]);
 const MAX_RETRY_AFTER_MS = 5_000;
+
+export interface PronInfo {
+  word?: string;
+  phones?: string[];
+  segments?: Array<{ start: number; end: number; phones: string[] }>;
+}
 
 export interface OneLookEntry {
   word: string;
@@ -11,6 +17,7 @@ export interface OneLookEntry {
   defs?: string[];
   tags?: string[];
   numSyllables?: number;
+  pronInfo?: PronInfo;
 }
 
 export interface OneLookSuggestion {
@@ -42,6 +49,20 @@ export interface WordSearchParams {
   rel_rhy?: string;
   /** Near rhymes for this word. */
   rel_nry?: string;
+  /** Associated words / triggers for this word. */
+  rel_trg?: string;
+  /** Nouns commonly modified by this adjective. */
+  rel_jja?: string;
+  /** Adjectives commonly used to modify this noun. */
+  rel_jjb?: string;
+  /** More specific terms (hyponyms/related). */
+  rel_spc?: string;
+  /** More general terms (hypernyms/related). */
+  rel_gen?: string;
+  /** Things this word comprises / is made of. */
+  rel_com?: string;
+  /** Wholes or groups this word is part of. */
+  rel_par?: string;
   /** Approximate rhymes; legacy alternative to `rel_rhy`, used together with `sl`. */
   arhy?: "1";
   /** Metadata flags: `d` defs, `s` syllables, `r` pronunciation, `p` parts of speech, `f` frequency, `x` relation JSON. */
@@ -139,6 +160,13 @@ export class OneLookClient {
     if (params.rel_wke) query.set("rel_wke", params.rel_wke);
     if (params.rel_rhy) query.set("rel_rhy", params.rel_rhy);
     if (params.rel_nry) query.set("rel_nry", params.rel_nry);
+    if (params.rel_trg) query.set("rel_trg", params.rel_trg);
+    if (params.rel_jja) query.set("rel_jja", params.rel_jja);
+    if (params.rel_jjb) query.set("rel_jjb", params.rel_jjb);
+    if (params.rel_spc) query.set("rel_spc", params.rel_spc);
+    if (params.rel_gen) query.set("rel_gen", params.rel_gen);
+    if (params.rel_com) query.set("rel_com", params.rel_com);
+    if (params.rel_par) query.set("rel_par", params.rel_par);
     if (params.arhy) query.set("arhy", params.arhy);
     if (params.md) query.set("md", params.md);
     if (params.max !== undefined) query.set("max", String(params.max));

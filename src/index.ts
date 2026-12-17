@@ -6,12 +6,15 @@ import { OneLookClient } from "./client.js";
 import { registerTools } from "./tools/index.js";
 
 const SERVER_NAME = "onelook-mcp";
-const SERVER_VERSION = "0.1.0";
+const SERVER_VERSION = "0.2.0";
 
 const SERVER_INSTRUCTIONS =
   "OneLook dictionary tools. Use define_word for definitions and word lookups (including spelling patterns), " +
   "search_words to combine a spelling pattern with a meaning, reverse_dictionary when you know the meaning but not the word, " +
-  "thesaurus for synonyms and antonyms, find_rhymes for perfect/near rhymes, and usage_examples for example sentences and usage trends.";
+  "thesaurus for synonyms and antonyms, find_rhymes for perfect/near rhymes, usage_examples for example sentences and usage trends, " +
+  "sounds_like for phonetic/rhyme/stress/vowel/syllable constraints, related_words for associated/lexical relations, " +
+  "word_suggestions for autocomplete and fuzzy spelling suggestions, and word_stats for corpus statistics and pronunciation details. " +
+  "Every tool accepts response_format: \"markdown\" (default) or \"json\".";
 
 export function createServer(client = new OneLookClient({ baseUrl: process.env.ONELOOK_API_BASE_URL })) {
   const server = new McpServer(

@@ -218,6 +218,194 @@ describe("MCP tools", () => {
     );
   });
 
+  it("sounds_like maps modes to sl constraints and formats results", async () => {
+    await withServer(
+      () => [
+        { word: "phonetic", numSyllables: 3, tags: ["adj", "f:1.2"], defs: ["adj\tOf sound."] },
+      ],
+      async (mcp, calls) => {
+        const sounds = await mcp.callTool({
+          name: "sounds_like",
+          arguments: {
+            mode: "sounds_like",
+            value: "fonetic",
+            meaning: "sound",
+            part_of_speech: "adj",
+          },
+        });
+        await mcp.callTool({
+          name: "sounds_like",
+          arguments: { mode: "syllables", value: "3" },
+        });
+        await mcp.callTool({
+          name: "sounds_like",
+          arguments: { mode: "rhyme", value: "cat" },
+        });
+        await mcp.callTool({
+          name: "sounds_like",
+          arguments: { mode: "stress", value: "10" },
+        });
+        await mcp.callTool({
+          name: "sounds_like",
+          arguments: { mode: "vowel", value: "ball" },
+        });
+
+        assert.match(
+          textOf(sounds),
+          /1\. \*\*phonetic\*\* _\(adjective, 3 syllables, 1\.2\/million\)_ — \(adjective\) Of sound\./,
+        );
+        assert.equal(calls[0].searchParams.get("sl"), "fonetic");
+        assert.equal(calls[0].searchParams.get("ml"), "sound");
+        assert.equal(calls[0].searchParams.get("pos"), "adj");
+        assert.equal(calls[0].searchParams.get("md"), "dpsf");
+        assert.equal(calls[1].searchParams.get("sl"), "pp:???");
+        assert.equal(calls[2].searchParams.get("sl"), "rhy:cat");
+        assert.equal(calls[3].searchParams.get("sl"), "stress:10");
+        assert.equal(calls[4].searchParams.get("sl"), "vowels:ball");
+      },
+    );
+  });
+
+  it("related_words maps relations to rel_* params and formats results", async () => {
+    const mapping: Array<[string, string]> = [
+      ["associated", "rel_trg"],
+      ["nouns_modified_by_adjective", "rel_jja"],
+      ["adjectives_for_noun", "rel_jjb"],
+      ["more_specific", "rel_spc"],
+      ["more_general", "rel_gen"],
+      ["comprises", "rel_com"],
+      ["part_of", "rel_par"],
+    ];
+    await withServer(
+      () => [{ word: "life", tags: ["n", "f:120.5"], defs: ["n\tExistence."] }],
+      async (mcp, calls) => {
+        const results = [];
+        for (const [relation] of mapping) {
+          results.push(
+            await mcp.callTool({
+              name: "related_words",
+              arguments: { word: "happy", relation },
+            }),
+          );
+        }
+        mapping.forEach(([, param], index) => {
+          assert.equal(calls[index].searchParams.get(param), "happy");
+          assert.equal(calls[index].searchParams.get("md"), "dpf");
+        });
+        assert.match(
+          textOf(results[1]),
+          /1\. \*\*life\*\* _\(noun, 120\.5\/million\)_ — \(noun\) Existence\./,
+        );
+      },
+    );
+  });
+
+  it("related_words reports when a relation has no matches", async () => {
+    await withServer(
+      () => [],
+      async (mcp) => {
+        const result = await mcp.callTool({
+          name: "related_words",
+          arguments: { word: "zzzz", relation: "part_of" },
+        });
+        assert.match(textOf(result), /No wholes or groups it is part of found for \*\*zzzz\*\*\./);
+      },
+    );
+  });
+
+  it("word_suggestions calls /sug in prefix and fuzzy modes and formats glosses", async () => {
+    await withServer(
+      (url) =>
+        url.searchParams.get("v") === "ol_gte2_suggest"
+          ? [{ word: "happy", score: 9999998, defs: ["u\tFeeling pleasure."] }]
+          : [{ word: "hapless", score: 57034, defs: ["u\tUnlucky."] }],
+      async (mcp, calls) => {
+        const prefix = await mcp.callTool({
+          name: "word_suggestions",
+          arguments: { text: "hap", max_results: 3 },
+        });
+        const fuzzy = await mcp.callTool({
+          name: "word_suggestions",
+          arguments: { text: "happpy", fuzzy: true },
+        });
+        assert.match(textOf(prefix), /1\. \*\*hapless\*\* — Unlucky\./);
+        assert.match(textOf(fuzzy), /1\. \*\*happy\*\* — Feeling pleasure\./);
+        assert.equal(calls[0].pathname, "/sug");
+        assert.equal(calls[0].searchParams.get("v"), "ol_gte2");
+        assert.equal(calls[0].searchParams.get("s"), "hap");
+        assert.equal(calls[0].searchParams.get("max"), "3");
+        assert.equal(calls[1].searchParams.get("v"), "ol_gte2_suggest");
+        assert.equal(calls[1].searchParams.get("s"), "happpy");
+      },
+    );
+  });
+
+  it("word_stats requests corpus metadata and formats stats with pronunciation", async () => {
+    await withServer(
+      (url) =>
+        url.searchParams.get("k") === "olt_spellcheck"
+          ? [{ word: "happy", score: 21042 }]
+          : [
+              {
+                word: "happy",
+                numSyllables: 2,
+                tags: [
+                  "adj",
+                  "pron:HH AE1 P IY0 ",
+                  "year_avg:1959.306",
+                  "f_lyr:45.799",
+                  "f_legal:4.623",
+                  "f_etym:11.000",
+                  "f_hu:270159.000",
+                ],
+                pronInfo: { word: "happy", phones: ["HH", "AE", "P", "IY"] },
+              },
+            ],
+      async (mcp, calls) => {
+        const result = await mcp.callTool({ name: "word_stats", arguments: { word: "happy" } });
+        const text = textOf(result);
+        assert.match(text, /\*\*Word stats for happy\*\*/);
+        assert.match(text, /- Mean usage year: 1959/);
+        assert.match(text, /- Phonemes: HH AE P IY/);
+        assert.equal(calls[0].searchParams.get("sp"), "happy");
+        assert.equal(calls[0].searchParams.get("md"), "dpsrfqy");
+
+        const missing = await mcp.callTool({ name: "word_stats", arguments: { word: "happpy" } });
+        assert.match(
+          textOf(missing),
+          /No entry found for \*\*happpy\*\*\. Did you mean: \*\*happy\*\*\?/,
+        );
+      },
+    );
+  });
+
+  it("response_format json returns stable structured data", async () => {
+    await withServer(
+      () => [
+        { word: "happy", tags: ["adj"], defs: ["adj\tGlad."] },
+        { word: "sappy", tags: ["adj"], defs: ["adj\tSappy."] },
+      ],
+      async (mcp) => {
+        const result = await mcp.callTool({
+          name: "define_word",
+          arguments: { word: "happy", response_format: "json" },
+        });
+        assert.equal(result.isError, undefined);
+        const parsed = JSON.parse(textOf(result));
+        assert.equal(parsed.query, "happy");
+        assert.equal(parsed.exact[0].word, "happy");
+        assert.equal(parsed.related[0].word, "sappy");
+        const related = await mcp.callTool({
+          name: "related_words",
+          arguments: { word: "happy", response_format: "json" },
+        });
+        const relatedParsed = JSON.parse(textOf(related));
+        assert.equal(relatedParsed.relation, "associated");
+        assert.equal(relatedParsed.results[0].word, "happy");
+      },
+    );
+  });
+
   it("search_words and reverse_dictionary pass pos and meaning filters", async () => {
     await withServer(
       (url) =>

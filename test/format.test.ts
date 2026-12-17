@@ -4,11 +4,14 @@ import {
   formatDefinitions,
   formatMeaningResults,
   formatRhymes,
+  formatSuggestions,
   formatThesaurus,
   formatUsageExamples,
+  formatWordStats,
   frequencyOf,
   parseDefinition,
   pronunciationOf,
+  wordStatsOf,
 } from "../src/format.js";
 import type { OneLookEntry } from "../src/client.js";
 
@@ -211,6 +214,83 @@ describe("formatUsageExamples", () => {
 
     const none = formatUsageExamples({ examples: [] }, { word: "zzzz" });
     assert.equal(none, "No usage examples or timeline found for **zzzz**.");
+  });
+});
+
+describe("formatSuggestions", () => {
+  it("lists suggestions with short glosses", () => {
+    const out = formatSuggestions(
+      [
+        { word: "happy", score: 1, defs: ["u\tFeeling pleasure or _contentment."] },
+        { word: "hapless", score: 2, defs: ["u\tUnlucky."] },
+        { word: "haphazard", score: 3 },
+      ],
+      { text: "hap" },
+    );
+    assert.equal(
+      out,
+      "1. **happy** — Feeling pleasure or _contentment.\n" +
+        "2. **hapless** — Unlucky.\n" +
+        "3. **haphazard**",
+    );
+  });
+
+  it("handles empty suggestions", () => {
+    assert.equal(formatSuggestions([], { text: "zzzz" }), "No suggestions found for **zzzz**.");
+  });
+});
+
+describe("wordStatsOf and formatWordStats", () => {
+  const statsEntry: OneLookEntry = {
+    word: "happy",
+    numSyllables: 2,
+    tags: [
+      "adj",
+      "v",
+      "pron:HH AE1 P IY0 ",
+      "year_avg:1959.306",
+      "f_lyr:45.799",
+      "f_legal:4.623",
+      "f_etym:11.000",
+      "f_hu:270159.000",
+    ],
+    pronInfo: {
+      word: "happy",
+      phones: ["HH", "AE", "P", "IY"],
+      segments: [{ start: 0, end: 1, phones: ["HH", "AE"] }],
+    },
+  };
+
+  it("extracts usage tags and pronunciation details", () => {
+    const stats = wordStatsOf(statsEntry);
+    assert.equal(stats.yearAverage, 1959.306);
+    assert.equal(stats.fLyr, 45.799);
+    assert.equal(stats.fLegal, 4.623);
+    assert.equal(stats.fEtym, 11);
+    assert.equal(stats.fHu, 270159);
+    assert.deepEqual(stats.phones, ["HH", "AE", "P", "IY"]);
+    assert.equal(stats.segments?.length, 1);
+  });
+
+  it("formats stats as readable Markdown", () => {
+    const out = formatWordStats(statsEntry, { word: "happy" });
+    assert.match(out, /\*\*Word stats for happy\*\*/);
+    assert.match(out, /- Parts of speech: adjective, verb/);
+    assert.match(out, /- Pronunciation: \/HH AE1 P IY0\//);
+    assert.match(out, /- Syllables: 2/);
+    assert.match(out, /- Phonemes: HH AE P IY/);
+    assert.match(out, /- Mean usage year: 1959/);
+    assert.match(
+      out,
+      /- Corpus frequencies: lyrics 45\.8\/million, legal 4\.6\/million, etymology 11\.0\/million, f_hu 270159/,
+    );
+  });
+
+  it("reports when no stats are available", () => {
+    assert.equal(
+      formatWordStats({ word: "zzzz" }, { word: "zzzz" }),
+      "No usage stats available for **zzzz**.",
+    );
   });
 });
 

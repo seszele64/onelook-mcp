@@ -2,7 +2,7 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import type { OneLookClient } from "../client.js";
 import { formatRhymes } from "../format.js";
-import { READ_ONLY, registerSafeTool } from "./common.js";
+import { READ_ONLY, registerSafeTool, responseFormat } from "./common.js";
 
 export function registerRhymesTool(server: McpServer, client: OneLookClient): void {
   registerSafeTool(
@@ -27,6 +27,7 @@ export function registerRhymesTool(server: McpServer, client: OneLookClient): vo
           .max(100)
           .default(20)
           .describe("Maximum number of rhymes to return (1-100)."),
+        response_format: responseFormat,
       },
       annotations: READ_ONLY,
     },
@@ -37,11 +38,13 @@ export function registerRhymesTool(server: McpServer, client: OneLookClient): vo
           : { rel_rhy: word, md: "ds", max: max_results },
         extra.signal,
       );
-      return entries.length === 0
-        ? near
-          ? `No near rhymes found for **${word}**.`
-          : `No rhymes found for **${word}**.`
-        : formatRhymes(entries);
+      const text =
+        entries.length === 0
+          ? near
+            ? `No near rhymes found for **${word}**.`
+            : `No rhymes found for **${word}**.`
+          : formatRhymes(entries);
+      return { text, data: { word, near, results: entries } };
     },
   );
 }

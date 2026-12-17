@@ -2,7 +2,7 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import type { OneLookClient } from "../client.js";
 import { formatThesaurus } from "../format.js";
-import { partOfSpeech, READ_ONLY, registerSafeTool } from "./common.js";
+import { partOfSpeech, READ_ONLY, registerSafeTool, responseFormat } from "./common.js";
 
 export function registerThesaurusTool(server: McpServer, client: OneLookClient): void {
   registerSafeTool(
@@ -38,6 +38,7 @@ export function registerThesaurusTool(server: McpServer, client: OneLookClient):
           .max(5)
           .default(1)
           .describe("Definitions to show per result when include_definitions is true (1-5)."),
+        response_format: responseFormat,
       },
       annotations: READ_ONLY,
     },
@@ -54,16 +55,22 @@ export function registerThesaurusTool(server: McpServer, client: OneLookClient):
         },
         extra.signal,
       );
+      let text: string;
       if (entries.length === 0) {
         const kind = relation === "antonyms" ? "antonyms" : "synonyms";
-        return `No ${kind} found for **${word}**${
+        text = `No ${kind} found for **${word}**${
           part_of_speech ? ` (${part_of_speech})` : ""
         }.`;
+      } else {
+        text = formatThesaurus(entries, {
+          includeDefinitions: include_definitions,
+          maxDefinitions: max_definitions,
+        });
       }
-      return formatThesaurus(entries, {
-        includeDefinitions: include_definitions,
-        maxDefinitions: max_definitions,
-      });
+      return {
+        text,
+        data: { word, relation, part_of_speech, results: entries },
+      };
     },
   );
 }

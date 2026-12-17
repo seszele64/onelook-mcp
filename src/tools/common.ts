@@ -19,6 +19,20 @@ export const partOfSpeech = z
 
 export const READ_ONLY: ToolAnnotations = { readOnlyHint: true, openWorldHint: true };
 
+export const responseFormat = z
+  .enum(["markdown", "json"])
+  .default("markdown")
+  .describe("Output format: `markdown` (default, human-readable) or `json` (stable structured data).");
+
+export type ResponseFormat = z.infer<typeof responseFormat>;
+
+export interface ToolOutput {
+  /** Human-readable Markdown used when response_format is `markdown`. */
+  text: string;
+  /** Stable structured payload returned when response_format is `json`. */
+  data?: unknown;
+}
+
 export function errorText(error: unknown): string {
   if (error instanceof OneLookError) return `OneLook error: ${error.message}`;
   return `Unexpected error: ${error instanceof Error ? error.message : String(error)}`;
@@ -32,10 +46,6 @@ export interface ToolExtra {
   signal: AbortSignal;
 }
 
-/**
- * Register an MCP tool whose handler returns Markdown text. Errors are converted
- * into a tool-level error result, and successful output is wrapped consistently.
- */
 interface SafeToolConfig<Shape extends z.ZodRawShape> {
   title: string;
   description: string;
@@ -44,14 +54,15 @@ interface SafeToolConfig<Shape extends z.ZodRawShape> {
 }
 
 /**
- * Register an MCP tool whose handler returns Markdown text. Errors are converted
- * into a tool-level error result, and successful output is wrapped consistently.
+ * Register an MCP tool whose handler returns Markdown text plus optional structured
+ * data. `response_format: "json"` selects the structured payload; errors become
+ * tool-level error results (`{ error }` in JSON mode).
  */
 export function registerSafeTool<Shape extends z.ZodRawShape>(
   server: McpServer,
   name: string,
   config: SafeToolConfig<Shape>,
-  handler: (args: z.infer<z.ZodObject<Shape>>, extra: ToolExtra) => Promise<string>,
+  handler: (args: z.infer<z.ZodObject<Shape>>, extra: ToolExtra) => Promise<string | ToolOutput>,
 ): void {
   // The SDK's registerTool generic cannot be inferred through a wrapper's Shape type;
   // the input schema is still validated by the SDK at runtime.
@@ -64,10 +75,20 @@ export function registerSafeTool<Shape extends z.ZodRawShape>(
     ) => Promise<{ content: Array<{ type: "text"; text: string }>; isError?: boolean }>,
   ) => unknown;
   register(name, config, async (args, extra) => {
+    const format = (args as { response_format?: ResponseFormat }).response_format ?? "markdown";
     try {
-      return textResult(await handler(args, extra));
+      const result = await handler(args, extra);
+      if (format === "json") {
+        const payload =
+          typeof result === "string" ? { text: result } : (result.data ?? { text: result.text });
+        return textResult(JSON.stringify(payload, null, 2));
+      }
+      return textResult(typeof result === "string" ? result : result.text);
     } catch (error) {
-      return { isError: true, content: [{ type: "text" as const, text: errorText(error) }] };
+      const message = errorText(error);
+      const text =
+        format === "json" ? JSON.stringify({ error: message }, null, 2) : message;
+      return { isError: true, content: [{ type: "text" as const, text }] };
     }
   });
 }

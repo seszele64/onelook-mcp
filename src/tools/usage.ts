@@ -2,7 +2,7 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import type { OneLookClient } from "../client.js";
 import { formatUsageExamples } from "../format.js";
-import { partOfSpeech, READ_ONLY, registerSafeTool } from "./common.js";
+import { partOfSpeech, READ_ONLY, registerSafeTool, responseFormat } from "./common.js";
 
 export function registerUsageTool(server: McpServer, client: OneLookClient): void {
   registerSafeTool(
@@ -27,6 +27,7 @@ export function registerUsageTool(server: McpServer, client: OneLookClient): voi
           .boolean()
           .default(true)
           .describe("Include the usage timeline (first year, mean year, per-decade frequency)."),
+        response_format: responseFormat,
       },
       annotations: READ_ONLY,
     },
@@ -36,7 +37,15 @@ export function registerUsageTool(server: McpServer, client: OneLookClient): voi
         { max: max_results, pos: part_of_speech, includeTimeline: include_timeline },
         extra.signal,
       );
-      return formatUsageExamples(result, { word });
+      return {
+        text: formatUsageExamples(result, { word }),
+        data: {
+          word,
+          part_of_speech,
+          examples: result.examples,
+          timeline: result.timeline,
+        },
+      };
     },
   );
 }

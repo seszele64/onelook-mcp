@@ -2,7 +2,7 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import type { OneLookClient } from "../client.js";
 import { formatDefinitions } from "../format.js";
-import { PATTERN_HELP, partOfSpeech, READ_ONLY, registerSafeTool } from "./common.js";
+import { PATTERN_HELP, partOfSpeech, READ_ONLY, registerSafeTool, responseFormat } from "./common.js";
 
 export function registerDefineTool(server: McpServer, client: OneLookClient): void {
   registerSafeTool(
@@ -35,6 +35,7 @@ export function registerDefineTool(server: McpServer, client: OneLookClient): vo
           .max(50)
           .default(5)
           .describe("Maximum number of definitions to show per word (1-50)."),
+        response_format: responseFormat,
       },
       annotations: READ_ONLY,
     },
@@ -45,8 +46,9 @@ export function registerDefineTool(server: McpServer, client: OneLookClient): vo
       );
       if (entries.length === 0) {
         let text = `No matches found for **${word}**.`;
+        let suggestions: string[] = [];
         if (/^[A-Za-z]+$/.test(word)) {
-          const suggestions = await client.spellcheck(word, 3, extra.signal);
+          suggestions = await client.spellcheck(word, 3, extra.signal);
           text +=
             suggestions.length > 0
               ? ` Did you mean: ${suggestions.map((s) => `**${s}**`).join(", ")}?`
@@ -54,7 +56,10 @@ export function registerDefineTool(server: McpServer, client: OneLookClient): vo
         } else {
           text += " Check the pattern syntax or try a broader pattern.";
         }
-        return text;
+        return {
+          text,
+          data: { query: word, exact: [], related: [], suggestions },
+        };
       }
 
       const target = word.trim().toLowerCase();
@@ -66,14 +71,19 @@ export function registerDefineTool(server: McpServer, client: OneLookClient): vo
           maxDefinitions: max_definitions,
           maxTotalChars: 3500,
         });
-        return related.length > 0
-          ? `${exactText}\n\n## Related words\n\n${formatDefinitions(related, {
-              maxDefinitions: max_definitions,
-              maxTotalChars: 2500,
-            })}`
-          : exactText;
+        const text =
+          related.length > 0
+            ? `${exactText}\n\n## Related words\n\n${formatDefinitions(related, {
+                maxDefinitions: max_definitions,
+                maxTotalChars: 2500,
+              })}`
+            : exactText;
+        return { text, data: { query: word, exact, related } };
       }
-      return formatDefinitions(entries, { maxDefinitions: max_definitions });
+      return {
+        text: formatDefinitions(entries, { maxDefinitions: max_definitions }),
+        data: { query: word, exact: [], related: entries },
+      };
     },
   );
 }

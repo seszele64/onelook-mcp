@@ -1,7 +1,7 @@
 {
   "name": "onelook-mcp",
-  "version": "0.1.0",
-  "description": "MCP server for OneLook: dictionary lookups, wildcard searches, reverse dictionary, thesaurus, rhymes, and usage examples.",
+  "version": "0.2.0",
+  "description": "MCP server for OneLook: dictionary lookups, wildcard searches, reverse dictionary, thesaurus, rhymes, phonetic/related-word search, suggestions, and usage stats.",
   "type": "module",
   "bin": {
     "onelook-mcp": "dist/index.js"
@@ -11,12 +11,34 @@
     "dist",
     "README.md"
   ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/seszele64/onelook-mcp.git"
+  },
+  "homepage": "https://github.com/seszele64/onelook-mcp#readme",
+  "bugs": {
+    "url": "https://github.com/seszele64/onelook-mcp/issues"
+  },
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "onelook",
+    "dictionary",
+    "thesaurus",
+    "rhymes",
+    "word-search"
+  ],
   "scripts": {
-    "build": "tsc",
+    "build": "tsc && node scripts/ensure-bin.mjs",
     "start": "node dist/index.js",
     "dev": "tsx src/index.ts",
     "test": "tsx --test test/*.test.ts",
-    "prepare": "npm run build"
+    "test:live": "LIVE_TESTS=1 npm test",
+    "prepare": "npm run build",
+    "prepublishOnly": "npm run build && npm test"
   },
   "engines": {
     "node": ">=20"

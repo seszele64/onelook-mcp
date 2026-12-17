@@ -1,4 +1,4 @@
-import type { OneLookEntry, UsageExamplesResult } from "./client.js";
+import type { OneLookEntry, OneLookSuggestion, UsageExamplesResult } from "./client.js";
 
 export const DEFAULT_MAX_DEFINITION_CHARS = 300;
 export const DEFAULT_MAX_TOTAL_CHARS = 6000;
@@ -213,6 +213,7 @@ export function formatThesaurus(
     includeDefinitions: boolean;
     maxDefinitions: number;
     maxDefinitionChars?: number;
+    showSyllables?: boolean;
   },
 ): string {
   if (entries.length === 0) return "No matching words found.";
@@ -221,6 +222,9 @@ export function formatThesaurus(
   return entries
     .map((entry, index) => {
       const meta: string[] = [...partsOfSpeech(entry)];
+      if (options.showSyllables && typeof entry.numSyllables === "number") {
+        meta.push(`${entry.numSyllables} syllable${entry.numSyllables === 1 ? "" : "s"}`);
+      }
       const frequency = frequencyOf(entry);
       if (frequency !== undefined) meta.push(`${frequency.toFixed(1)}/million`);
       let line = `${index + 1}. **${entry.word}**`;
@@ -316,6 +320,103 @@ export function formatUsageExamples(
     return `No usage examples or timeline found for **${options.word}**.`;
   }
   return sections.join("\n\n");
+}
+
+/**
+ * Format `/sug` autocomplete/fuzzy suggestions as a numbered list with their short gloss.
+ */
+export function formatSuggestions(
+  suggestions: OneLookSuggestion[],
+  options: { text: string; maxDefinitionChars?: number },
+): string {
+  if (suggestions.length === 0) return `No suggestions found for **${options.text}**.`;
+  const maxDefinitionChars = options.maxDefinitionChars ?? DEFAULT_MAX_DEFINITION_CHARS;
+
+  return suggestions
+    .map((suggestion, index) => {
+      const rawDef = suggestion.defs?.[0];
+      let line = `${index + 1}. **${suggestion.word}**`;
+      if (rawDef) {
+        const def = parseDefinition(rawDef);
+        if (def.text) {
+          line += ` — ${truncateText(flattenText(def.text), maxDefinitionChars)}`;
+        }
+      }
+      return line;
+    })
+    .join("\n");
+}
+
+export interface WordStats {
+  yearAverage?: number;
+  fLyr?: number;
+  fLegal?: number;
+  fEtym?: number;
+  fHu?: number;
+  phones?: string[];
+  segments?: Array<{ start: number; end: number; phones: string[] }>;
+}
+
+function numericTag(tags: string[] | undefined, prefix: string): number | undefined {
+  const tag = tags?.find((candidate) => candidate.startsWith(`${prefix}:`));
+  if (!tag) return undefined;
+  const value = Number(tag.slice(prefix.length + 1));
+  return Number.isFinite(value) ? value : undefined;
+}
+
+/**
+ * Extract usage/corpus metadata (`md=y`) and pronunciation details (`md=q`)
+ * from a OneLook entry.
+ */
+export function wordStatsOf(entry: OneLookEntry): WordStats {
+  const stats: WordStats = {
+    yearAverage: numericTag(entry.tags, "year_avg"),
+    fLyr: numericTag(entry.tags, "f_lyr"),
+    fLegal: numericTag(entry.tags, "f_legal"),
+    fEtym: numericTag(entry.tags, "f_etym"),
+    fHu: numericTag(entry.tags, "f_hu"),
+  };
+  if (entry.pronInfo?.phones?.length) stats.phones = entry.pronInfo.phones;
+  if (entry.pronInfo?.segments?.length) stats.segments = entry.pronInfo.segments;
+  return stats;
+}
+
+function formatStatNumber(value: number, digits = 1): string {
+  return value.toFixed(digits);
+}
+
+/**
+ * Format corpus/usage statistics and pronunciation details for a word entry.
+ */
+export function formatWordStats(entry: OneLookEntry, options: { word: string }): string {
+  const stats = wordStatsOf(entry);
+  const lines: string[] = [`**Word stats for ${options.word}**`];
+  const pos = partsOfSpeech(entry);
+  if (pos.length > 0) lines.push(`- Parts of speech: ${pos.join(", ")}`);
+  const pron = pronunciationOf(entry);
+  if (pron) lines.push(`- Pronunciation: /${pron}/`);
+  if (typeof entry.numSyllables === "number") {
+    lines.push(`- Syllables: ${entry.numSyllables}`);
+  }
+  if (stats.phones?.length) lines.push(`- Phonemes: ${stats.phones.join(" ")}`);
+
+  const frequencies: string[] = [];
+  if (stats.fLyr !== undefined) frequencies.push(`lyrics ${formatStatNumber(stats.fLyr)}/million`);
+  if (stats.fLegal !== undefined) frequencies.push(`legal ${formatStatNumber(stats.fLegal)}/million`);
+  if (stats.fEtym !== undefined) frequencies.push(`etymology ${formatStatNumber(stats.fEtym)}/million`);
+  if (stats.fHu !== undefined) frequencies.push(`f_hu ${formatStatNumber(stats.fHu, 0)}`);
+
+  if (stats.yearAverage !== undefined) {
+    lines.push(`- Mean usage year: ${Math.round(stats.yearAverage)}`);
+  }
+  if (frequencies.length > 0) {
+    lines.push(`- Corpus frequencies: ${frequencies.join(", ")}`);
+  }
+
+  if (lines.length === 1) {
+    return `No usage stats available for **${options.word}**.`;
+  }
+  return lines.join("\n");
 }
 
 export function formatRhymes(entries: OneLookEntry[]): string {

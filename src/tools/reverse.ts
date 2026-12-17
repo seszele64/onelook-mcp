@@ -2,7 +2,7 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import type { OneLookClient } from "../client.js";
 import { formatMeaningResults } from "../format.js";
-import { partOfSpeech, READ_ONLY, registerSafeTool } from "./common.js";
+import { partOfSpeech, READ_ONLY, registerSafeTool, responseFormat } from "./common.js";
 
 export function registerReverseTool(server: McpServer, client: OneLookClient): void {
   registerSafeTool(
@@ -43,6 +43,7 @@ export function registerReverseTool(server: McpServer, client: OneLookClient): v
           .max(10)
           .default(1)
           .describe("Definitions to show per result when include_definitions is true (1-10)."),
+        response_format: responseFormat,
       },
       annotations: READ_ONLY,
     },
@@ -54,12 +55,17 @@ export function registerReverseTool(server: McpServer, client: OneLookClient): v
         { ml: description, sp: pattern, pos: part_of_speech, md: "dp", max: max_results },
         extra.signal,
       );
-      return entries.length === 0
-        ? `No words found matching the description “${description}”.`
-        : formatMeaningResults(entries, {
-            includeDefinitions: include_definitions,
-            maxDefinitions: max_definitions,
-          });
+      const text =
+        entries.length === 0
+          ? `No words found matching the description “${description}”.`
+          : formatMeaningResults(entries, {
+              includeDefinitions: include_definitions,
+              maxDefinitions: max_definitions,
+            });
+      return {
+        text,
+        data: { description, pattern, part_of_speech, results: entries },
+      };
     },
   );
 }
