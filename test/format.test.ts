@@ -4,6 +4,9 @@ import {
   formatDefinitions,
   formatMeaningResults,
   formatRhymes,
+  formatThesaurus,
+  formatUsageExamples,
+  frequencyOf,
   parseDefinition,
   pronunciationOf,
 } from "../src/format.js";
@@ -129,6 +132,85 @@ describe("formatRhymes", () => {
 
   it("handles empty results", () => {
     assert.equal(formatRhymes([]), "No rhymes found.");
+  });
+});
+
+describe("frequencyOf", () => {
+  it("extracts frequency tags", () => {
+    assert.equal(frequencyOf({ word: "happy", tags: ["adj", "f:48.232321"] }), 48.232321);
+    assert.equal(frequencyOf({ word: "happy", tags: ["adj"] }), undefined);
+  });
+});
+
+describe("formatThesaurus", () => {
+  it("shows POS, frequency, and definitions", () => {
+    const out = formatThesaurus(
+      [
+        {
+          word: "blessed",
+          tags: ["adj", "v", "f:11.081943"],
+          defs: ["adj\tHaving divine aid.", "v\tMade holy."],
+        },
+        { word: "blissful", tags: ["adj", "f:0.845969"], defs: ["adj\tExtremely happy."] },
+      ],
+      { includeDefinitions: true, maxDefinitions: 1 },
+    );
+    assert.equal(
+      out,
+      "1. **blessed** _(adjective, verb, 11.1/million)_ — (adjective) Having divine aid.\n" +
+        "2. **blissful** _(adjective, 0.8/million)_ — (adjective) Extremely happy.",
+    );
+  });
+
+  it("can omit definitions and shows only the word when no meta exists", () => {
+    const out = formatThesaurus([{ word: "glad" }], {
+      includeDefinitions: false,
+      maxDefinitions: 1,
+    });
+    assert.equal(out, "1. **glad**");
+    assert.equal(
+      formatThesaurus([], { includeDefinitions: true, maxDefinitions: 1 }),
+      "No matching words found.",
+    );
+  });
+});
+
+describe("formatUsageExamples", () => {
+  it("formats timeline and examples", () => {
+    const out = formatUsageExamples(
+      {
+        timeline: {
+          firstYear: 1587,
+          firstYear5Books: 1711,
+          meanYear: 1991.74,
+          probs: { pre_1800: 232.39, "1900": 184.12, "2000": 198.31 },
+          raw: {},
+        },
+        examples: [
+          { kind: "q", pos: "adj", source: "David Lynch", sentence: "Very **happy** today." },
+          { kind: "q", sentence: "No source here." },
+        ],
+      },
+      { word: "happy" },
+    );
+    assert.match(out, /\*\*Usage timeline for happy\*\*/);
+    assert.match(out, /First recorded: 1587 \(in 5\+ books: 1711\)/);
+    assert.match(out, /Mean usage year: 1992/);
+    assert.match(out, /peak: pre_1800 232\.4/);
+    assert.match(out, /1\. _\(adj — David Lynch\)_ Very \*\*happy\*\* today\./);
+    assert.match(out, /2\. No source here\./);
+  });
+
+  it("handles missing timeline and examples", () => {
+    const noTimeline = formatUsageExamples(
+      { examples: [{ kind: "q", sentence: "Hello." }] },
+      { word: "hi" },
+    );
+    assert.doesNotMatch(noTimeline, /Usage timeline/);
+    assert.match(noTimeline, /Hello\./);
+
+    const none = formatUsageExamples({ examples: [] }, { word: "zzzz" });
+    assert.equal(none, "No usage examples or timeline found for **zzzz**.");
   });
 });
 

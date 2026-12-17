@@ -1,7 +1,7 @@
 {
   "name": "onelook-mcp",
   "version": "0.1.0",
-  "description": "MCP server for OneLook: dictionary lookups, wildcard searches, reverse dictionary, and rhymes.",
+  "description": "MCP server for OneLook: dictionary lookups, wildcard searches, reverse dictionary, thesaurus, rhymes, and usage examples.",
   "type": "module",
   "bin": {
     "onelook-mcp": "dist/index.js"

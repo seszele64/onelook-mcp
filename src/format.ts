@@ -1,4 +1,4 @@
-import type { OneLookEntry } from "./client.js";
+import type { OneLookEntry, UsageExamplesResult } from "./client.js";
 
 export const DEFAULT_MAX_DEFINITION_CHARS = 300;
 export const DEFAULT_MAX_TOTAL_CHARS = 6000;
@@ -45,6 +45,13 @@ export function pronunciationOf(entry: OneLookEntry): string | undefined {
 
 export function isSynonym(entry: OneLookEntry): boolean {
   return entry.tags?.includes("syn") ?? false;
+}
+
+export function frequencyOf(entry: OneLookEntry): number | undefined {
+  const tag = entry.tags?.find((t) => t.startsWith("f:"));
+  if (!tag) return undefined;
+  const value = Number(tag.slice("f:".length));
+  return Number.isFinite(value) ? value : undefined;
 }
 
 function partsOfSpeech(entry: OneLookEntry): string[] {
@@ -194,6 +201,121 @@ export function formatMeaningResults(
       return line;
     })
     .join("\n");
+}
+
+/**
+ * Format thesaurus entries (synonyms/antonyms) as a numbered Markdown list with
+ * parts of speech, per-million frequency (when `md` includes `f`), and optional definitions.
+ */
+export function formatThesaurus(
+  entries: OneLookEntry[],
+  options: {
+    includeDefinitions: boolean;
+    maxDefinitions: number;
+    maxDefinitionChars?: number;
+  },
+): string {
+  if (entries.length === 0) return "No matching words found.";
+  const maxDefinitionChars = options.maxDefinitionChars ?? DEFAULT_MAX_DEFINITION_CHARS;
+
+  return entries
+    .map((entry, index) => {
+      const meta: string[] = [...partsOfSpeech(entry)];
+      const frequency = frequencyOf(entry);
+      if (frequency !== undefined) meta.push(`${frequency.toFixed(1)}/million`);
+      let line = `${index + 1}. **${entry.word}**`;
+      if (meta.length > 0) line += ` _(${meta.join(", ")})_`;
+      if (options.includeDefinitions) {
+        const defs = (entry.defs ?? [])
+          .map(parseDefinition)
+          .filter((def) => def.text.length > 0)
+          .slice(0, options.maxDefinitions);
+        if (defs.length > 0) {
+          const rendered = defs
+            .map((def) => {
+              const text = truncateText(flattenText(def.text), maxDefinitionChars);
+              return def.label ? `(${def.label}) ${text}` : text;
+            })
+            .join("; ");
+          line += ` — ${rendered}`;
+        }
+      }
+      return line;
+    })
+    .join("\n");
+}
+
+const SAMPLE_DECADES = new Set(["pre_1800", "1800", "1850", "1900", "1950", "2000", "2010"]);
+
+function formatTimelineProbs(probs: Record<string, number>): string {
+  const entries = Object.entries(probs)
+    .filter(([key, value]) => key !== "_TOTAL_" && Number.isFinite(value))
+    // Integer-like keys are enumerated before "pre_1800"; keep chronological order.
+    .sort(([a], [b]) => {
+      if (a === "pre_1800") return -1;
+      if (b === "pre_1800") return 1;
+      return Number(a) - Number(b);
+    });
+  if (entries.length === 0) return "";
+  const peak = entries.reduce((best, current) => (current[1] > best[1] ? current : best));
+  const sampled =
+    entries.length <= 8 ? entries : entries.filter(([key]) => SAMPLE_DECADES.has(key));
+  const shown = sampled.some(([key]) => key === peak[0]) ? sampled : [...sampled, peak];
+  const parts = shown.map(([key, value]) => `${key} ${value.toFixed(1)}`);
+  const peakNote =
+    sampled.some(([key]) => key === peak[0])
+      ? ` (peak: ${peak[0]} ${peak[1].toFixed(1)})`
+      : `; peak ${peak[0]} ${peak[1].toFixed(1)}`;
+  return `${parts.join(", ")}${peakNote}`;
+}
+
+/**
+ * Format usage examples and (when present) the usage timeline for a word.
+ */
+export function formatUsageExamples(
+  result: UsageExamplesResult,
+  options: { word: string },
+): string {
+  const sections: string[] = [];
+  const timeline = result.timeline;
+
+  if (timeline) {
+    const lines: string[] = [`**Usage timeline for ${options.word}**`];
+    if (timeline.firstYear !== undefined) {
+      let first = `- First recorded: ${timeline.firstYear}`;
+      if (timeline.firstYear5Books !== undefined) {
+        first += ` (in 5+ books: ${timeline.firstYear5Books})`;
+      }
+      lines.push(first);
+    }
+    if (timeline.meanYear !== undefined) {
+      lines.push(`- Mean usage year: ${Math.round(timeline.meanYear)}`);
+    }
+    if (timeline.probs) {
+      const summary = formatTimelineProbs(timeline.probs);
+      if (summary) lines.push(`- Mentions per million words by decade: ${summary}`);
+    }
+    if (lines.length > 1) sections.push(lines.join("\n"));
+  }
+
+  if (result.examples.length > 0) {
+    const lines = ["**Usage examples**"];
+    result.examples.forEach((example, index) => {
+      const meta: string[] = [];
+      if (example.pos) meta.push(example.pos);
+      if (example.source) meta.push(example.source);
+      const metaText = meta.length > 0 ? ` _(${meta.join(" — ")})_` : "";
+      lines.push(`${index + 1}.${metaText} ${example.sentence}`);
+    });
+    sections.push(lines.join("\n"));
+  } else {
+    sections.push("_No usage examples found._");
+  }
+
+  if (!timeline && result.examples.length === 0) {
+    return `No usage examples or timeline found for **${options.word}**.`;
+  }
+  return sections.join("\n\n");
 }
 
 export function formatRhymes(entries: OneLookEntry[]): string {

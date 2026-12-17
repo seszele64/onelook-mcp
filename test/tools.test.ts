@@ -114,6 +114,110 @@ describe("MCP tools", () => {
     );
   });
 
+  it("thesaurus uses rel_syn/rel_ant with pos and md=dpf", async () => {
+    await withServer(
+      (url) =>
+        url.searchParams.has("rel_syn")
+          ? [
+              {
+                word: "blissful",
+                tags: ["adj", "f:0.845969"],
+                defs: ["adj\tExtremely happy."],
+              },
+            ]
+          : [{ word: "sad", tags: ["adj", "f:16.4"], defs: ["adj\tUnhappy."] }],
+      async (mcp, calls) => {
+        const synonyms = await mcp.callTool({
+          name: "thesaurus",
+          arguments: { word: "happy", part_of_speech: "adj" },
+        });
+        const antonyms = await mcp.callTool({
+          name: "thesaurus",
+          arguments: { word: "happy", relation: "antonyms", max_results: 5 },
+        });
+
+        assert.match(
+          textOf(synonyms),
+          /1\. \*\*blissful\*\* _\(adjective, 0\.8\/million\)_ — \(adjective\) Extremely happy\./,
+        );
+        assert.match(textOf(antonyms), /1\. \*\*sad\*\* _\(adjective, 16\.4\/million\)_/);
+        assert.equal(calls[0].searchParams.get("rel_syn"), "happy");
+        assert.equal(calls[0].searchParams.get("pos"), "adj");
+        assert.equal(calls[0].searchParams.get("md"), "dpf");
+        assert.equal(calls[1].searchParams.get("rel_ant"), "happy");
+        assert.equal(calls[1].searchParams.has("rel_syn"), false);
+        assert.equal(calls[1].searchParams.get("max"), "5");
+      },
+    );
+  });
+
+  it("thesaurus reports when no relation matches exist", async () => {
+    await withServer(
+      () => [],
+      async (mcp) => {
+        const result = await mcp.callTool({
+          name: "thesaurus",
+          arguments: { word: "zzzz", relation: "antonyms", part_of_speech: "v" },
+        });
+        assert.match(textOf(result), /No antonyms found for \*\*zzzz\*\* \(v\)\./);
+      },
+    );
+  });
+
+  it("usage_examples requests rel_wke with timeline params and formats results", async () => {
+    const timeline = {
+      word: "happy",
+      probs: { pre_1800: 232.39, "1900": 184.12, "2000": 198.31 },
+      mean_year: 1991.74,
+      first_year: 1587,
+      first_year_5books: 1711,
+    };
+    await withServer(
+      () => [
+        { word: "happy", score: 2147483647, tags: ["query", `rel:${JSON.stringify(timeline)}`] },
+        { word: "q:ADJ:David Lynch:Very, very <b>happy</b>." },
+      ],
+      async (mcp, calls) => {
+        const result = await mcp.callTool({
+          name: "usage_examples",
+          arguments: { word: "happy", part_of_speech: "adj", max_results: 3 },
+        });
+        const text = textOf(result);
+        assert.match(text, /Usage timeline for happy/);
+        assert.match(text, /First recorded: 1587/);
+        assert.match(text, /Mean usage year: 1992/);
+        assert.match(text, /1\. _\(adj — David Lynch\)_ Very, very \*\*happy\*\*\./);
+        const url = calls[0];
+        assert.equal(url.searchParams.get("rel_wke"), "happy");
+        assert.equal(url.searchParams.get("pos"), "adj");
+        assert.equal(url.searchParams.get("qe"), "rel_wke");
+        assert.equal(url.searchParams.get("md"), "x");
+        assert.equal(url.searchParams.get("nonorm"), "1");
+        assert.equal(url.searchParams.get("relref"), "wmd");
+        assert.equal(url.searchParams.get("max"), "4");
+      },
+    );
+  });
+
+  it("usage_examples can skip the timeline", async () => {
+    await withServer(
+      () => [{ word: "q:ADJ:Lewis Carroll:How <b>curious</b> everything is." }],
+      async (mcp, calls) => {
+        const result = await mcp.callTool({
+          name: "usage_examples",
+          arguments: { word: "curious", include_timeline: false, max_results: 2 },
+        });
+        const text = textOf(result);
+        assert.doesNotMatch(text, /Usage timeline/);
+        assert.match(text, /\*\*curious\*\*/);
+        const url = calls[0];
+        assert.equal(url.searchParams.has("qe"), false);
+        assert.equal(url.searchParams.has("md"), false);
+        assert.equal(url.searchParams.get("max"), "2");
+      },
+    );
+  });
+
   it("search_words and reverse_dictionary pass pos and meaning filters", async () => {
     await withServer(
       (url) =>
